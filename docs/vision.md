@@ -77,15 +77,23 @@ Lessons only. Names, characters, powers, art and numbers are all our own.
 Not planned: base building, resource chains, or long tech trees. They fight the pace.
 
 ## Principles
-**Carried over from JoJo's Adventure**
+**This game's own (DECIDED by Matt)**
+- **Layer rules on top of each other.** Simple rules that stack and collide are where the
+  combos and the fun come from. This is the main principle; the rest serve it.
+- Random spells mean each round may need different tricks. One answer should not solve
+  every fight.
+- Failure can hurt. A failed plan may cost the whole run. **OPEN:** how harsh; decide once
+  we know how hard the game is.
+
+**Useful from JoJo's Adventure.** Matt does not fully agree with these for this game, so the
+list above wins any clash.
 - Pick the feeling first, then build what creates it.
 - Reliable rules, messy results. Losing should feel like "my plan was bad", not "that was
   random".
 - No hidden surprises: you can see what is coming, so you can plan.
-- If a trick works on one thing, it works on everything like it.
+- Rules stay consistent, so players can guess what a new combination will do.
 - Teach one idea, build on it, twist it, then finish.
-- Get variety from a few simple rules layered together.
-- When a plan fails, recovery is close by, and restarting is quick.
+- After losing, starting again is quick, however much was lost.
 - Build the smallest thing that answers the question. If one duel isn't fun, a ladder
   won't fix it.
 

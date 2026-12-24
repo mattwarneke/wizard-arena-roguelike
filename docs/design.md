@@ -31,8 +31,11 @@ What that means for spells (**PROPOSED**):
 ## Arena
 - **DECIDED** The plain circle is temporary. Real arenas have pillars and other blockers, so
   players can juke, break line of sight and set up plays.
-- **PROPOSED** Start with a few solid pillars: they stop walking and fireballs, and someone
-  knocked into one stops there. Later: pillars that break, bounce shots or move.
+- Built: four stone pillars. They stop walking and fireballs, and end a slide with a slam.
+  Glancing one lets you slip past it.
+- **OPEN** Should a slam hurt? For now it doesn't. A pillar can save you from the fire, so a
+  little damage may be a fair price.
+- **PROPOSED** Later: pillars that break, bounce shots or move.
 - **OPEN** What replaces the circle's shape and its ring of fire.
 
 ## Match flow (PROPOSED)

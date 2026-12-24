@@ -4,8 +4,10 @@ import { practiceTarget } from "../sim/practice";
 import { advance, createWorld, type Fireball, type GameEvent, type Vector } from "../sim/world";
 import { Actor } from "./actor";
 import { colours, type Art, type Colour } from "./art";
+import { Dust } from "./dust";
 import { Ground } from "./ground";
 import { Input } from "./input";
+import { drawPillar } from "./pillar";
 import { between, glow, handHeight, smooth } from "./shapes";
 
 const playerId = 1;
@@ -14,14 +16,17 @@ const targetId = 2;
 /** Draws the world and feeds it commands. Never changes the world directly. */
 export class Stage {
   private readonly world = createWorld([
-    { x: -2.5, y: 0 },
-    { x: 1.5, y: 0 },
-  ]);
+    { x: -3.5, y: 0 },
+    { x: 2.5, y: 0 },
+  ], balance.arena.pillars);
   private readonly input: Input;
   private readonly arena = new Container();
   /** Everything that shakes. Aiming reads the still container around it. */
   private readonly scene = new Container();
+  /** Everything that stands up, sorted so nearer things cover further ones. */
+  private readonly standing = new Container({ sortableChildren: true });
   private readonly magic = new Container();
+  private readonly dust = new Dust();
   private readonly ground: Ground;
   private readonly actors: Map<number, Actor>;
   private readonly balls = new Map<number, { view: Container; previous: Vector }>();
@@ -39,11 +44,18 @@ export class Stage {
         new Actor(wizard, art, wizard.id === playerId ? "red" : "blue", wizard.id === playerId),
       ]),
     );
-    const layer = (name: "floor" | "body" | "above") => {
-      const children = [...this.actors.values()].map((actor) => actor[name]);
-      return new Container({ children, sortableChildren: name === "body" });
-    };
-    this.scene.addChild(this.ground.container, layer("floor"), layer("body"), this.magic, layer("above"));
+    const layer = (name: "floor" | "above") =>
+      new Container({ children: [...this.actors.values()].map((actor) => actor[name]) });
+    for (const pillar of this.world.pillars) this.standing.addChild(drawPillar(pillar));
+    for (const actor of this.actors.values()) this.standing.addChild(actor.body);
+    this.scene.addChild(
+      this.ground.container,
+      layer("floor"),
+      this.standing,
+      this.dust.container,
+      this.magic,
+      layer("above"),
+    );
     this.arena.addChild(this.scene);
     app.stage.addChild(this.arena);
     this.input = new Input(app.canvas, (code) => {
@@ -85,11 +97,21 @@ export class Stage {
         if (!ball) return;
         const view = this.fireball(ball);
         this.balls.set(ball.id, { view, previous: { ...ball.position } });
-        this.magic.addChild(view);
+        this.standing.addChild(view);
         return;
       }
       case "fireballFaded":
         return this.removeBall(event.fireball, event.owner, event.position, 1);
+      case "fireballBlocked":
+        this.dust.kick(event.position, 0.2);
+        return this.removeBall(event.fireball, event.owner, event.position, 1);
+      case "wizardSlammed": {
+        const strength = Math.min(event.speed / balance.knockback.most, 1);
+        this.dust.kick(event.position, strength);
+        this.pause = Math.max(this.pause, 0.03 + strength * 0.06);
+        this.shake = Math.max(this.shake, strength * 0.3);
+        return;
+      }
       case "wizardHit": {
         const strength = event.launch / balance.knockback.most;
         this.removeBall(event.fireball, event.by, event.position, 1.1 + strength);
@@ -114,11 +136,13 @@ export class Stage {
 
   private draw(blend: number, elapsed: number): void {
     this.ground.update(this.seconds);
+    this.dust.update(elapsed);
     for (const actor of this.actors.values()) actor.draw(this.world.tick, blend, this.seconds, elapsed);
     for (const ball of this.world.fireballs) {
       const { view, previous } = this.balls.get(ball.id)!;
       const place = between(previous, ball.position, blend);
       view.position.set(place.x, place.y - handHeight);
+      view.zIndex = place.y;
     }
     this.shake *= Math.exp(-elapsed * 12);
     this.scene.position.set((Math.random() - 0.5) * 2 * this.shake, (Math.random() - 0.5) * 2 * this.shake);

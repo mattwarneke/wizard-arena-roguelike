@@ -33,7 +33,7 @@ export class Ground {
     const { safeRadius, radius } = balance.arena;
     const fire = new Container();
     const spots = [0.5, 1.25, 2].flatMap((outward, ring) => {
-      const count = 22 + ring * 4;
+      const count = 32 + ring * 5;
       return Array.from({ length: count }, (_, index) => {
         const angle = ((index + ring / 2 + Math.sin(index * 7 + ring) * 0.25) / count) * Math.PI * 2;
         const distance = Math.min(safeRadius + outward + Math.sin(index * 5) * 0.15, radius + 0.2);

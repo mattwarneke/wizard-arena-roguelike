@@ -4,6 +4,10 @@ export interface Vector {
   x: number;
   y: number;
 }
+/** Solid and round. Blocks walking, sliding and fireballs. */
+export interface Pillar extends Vector {
+  radius: number;
+}
 /** What a player or bot asks for on one tick. */
 export interface Command {
   move: Vector;
@@ -39,6 +43,8 @@ export type GameEvent =
   | { type: "castStarted"; wizard: number }
   | { type: "fireballReleased"; fireball: number }
   | { type: "fireballFaded"; fireball: number; owner: number; position: Vector }
+  | { type: "fireballBlocked"; fireball: number; owner: number; position: Vector }
+  | { type: "wizardSlammed"; wizard: number; position: Vector; speed: number }
   | { type: "wizardHit"; wizard: number; by: number; fireball: number; position: Vector; launch: number }
   | { type: "wizardOut"; wizard: number }
   | { type: "wizardReturned"; wizard: number };
@@ -46,6 +52,7 @@ export type GameEvent =
 export interface World {
   tick: number;
   nextId: number;
+  pillars: readonly Pillar[];
   wizards: Wizard[];
   fireballs: Fireball[];
 }
@@ -54,10 +61,11 @@ const step = 1 / TICK_RATE;
 const ticks = (seconds: number) => Math.round(seconds * TICK_RATE);
 
 /** One wizard per starting spot, with ids counting up from 1. */
-export function createWorld(homes: readonly Vector[] = [{ x: 0, y: 0 }]): World {
+export function createWorld(homes: readonly Vector[] = [{ x: 0, y: 0 }], pillars: readonly Pillar[] = []): World {
   return {
     tick: 0,
     nextId: homes.length + 1,
+    pillars,
     wizards: homes.map((home, index) => ({
       id: index + 1,
       home: { ...home },
@@ -87,12 +95,22 @@ export function advance(world: World, commands: ReadonlyMap<number, Command>): G
     const command = commands.get(wizard.id);
     if (command) aim(wizard, command.aim);
     move(wizard, command?.move ?? { x: 0, y: 0 });
+    for (const pillar of world.pillars) bump(wizard, pillar, events);
     cast(world, wizard, command?.cast ?? false, events);
   }
   world.fireballs = world.fireballs.filter((fireball) => {
     const struck = findStruck(world, fireball);
     if (struck) {
       hit(struck, fireball, events);
+      return false;
+    }
+    if (world.pillars.some((pillar) => distanceBetween(pillar, fireball.position) < pillar.radius + balance.fireball.core)) {
+      events.push({
+        type: "fireballBlocked",
+        fireball: fireball.id,
+        owner: fireball.owner,
+        position: { ...fireball.position },
+      });
       return false;
     }
     if (fireball.travelled < balance.fireball.range) return true;
@@ -143,6 +161,31 @@ function move(wizard: Wizard, wanted: Vector): void {
   }
 }
 
+/** Keeps a wizard out of a pillar, and takes away only the speed heading into it. */
+function bump(wizard: Wizard, pillar: Pillar, events: GameEvent[]): void {
+  const reach = pillar.radius + balance.wizard.body;
+  const distance = distanceBetween(wizard.position, pillar);
+  if (distance >= reach) return;
+  const out =
+    distance > 0
+      ? { x: (wizard.position.x - pillar.x) / distance, y: (wizard.position.y - pillar.y) / distance }
+      : { x: 1, y: 0 };
+  wizard.position.x = pillar.x + out.x * reach;
+  wizard.position.y = pillar.y + out.y * reach;
+  const slam = -(wizard.push.x * out.x + wizard.push.y * out.y);
+  if (slam >= balance.arena.slamSpeed)
+    events.push({ type: "wizardSlammed", wizard: wizard.id, position: { ...wizard.position }, speed: slam });
+  for (const motion of [wizard.velocity, wizard.push]) {
+    const inward = Math.min(motion.x * out.x + motion.y * out.y, 0);
+    motion.x -= out.x * inward;
+    motion.y -= out.y * inward;
+  }
+}
+
+function distanceBetween(a: Vector, b: Vector): number {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
 function cast(world: World, wizard: Wizard, pressed: boolean, events: GameEvent[]): void {
   const { windUp, recovery, cooldown, startDistance } = balance.fireball;
   if (pressed && !wizard.casting && world.tick >= wizard.readyAt) {
@@ -185,7 +228,7 @@ function findStruck(world: World, fireball: Fireball): Wizard | undefined {
   let reach = balance.wizard.size + balance.fireball.size;
   for (const wizard of world.wizards) {
     if (wizard.id === fireball.owner || wizard.returnsAt !== null) continue;
-    const distance = Math.hypot(wizard.position.x - fireball.position.x, wizard.position.y - fireball.position.y);
+    const distance = distanceBetween(wizard.position, fireball.position);
     if (distance >= reach) continue;
     reach = distance;
     nearest = wizard;
