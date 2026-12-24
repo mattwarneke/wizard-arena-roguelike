@@ -23,6 +23,12 @@ Paths start from `Documents/Code`. **TD** is
 Missing: burning ground, a reflect shield, a blink effect and cracked arena edges. These
 can be made in code with glow, particles and simple shapes.
 
+## Order of work
+- **DECIDED** Everyone shares one human model until fighting feels right. Changing
+  animations later is costly once there is a lot of art.
+- **DECIDED** Start with one simple opponent and build up from there.
+- **DECIDED** Later, rivals can be different creatures from the packs we own.
+
 ## Look
 - One wizard model to start. Each player gets a robe and hat colour, and their magic uses
   the same colour so you always know whose spell is coming.
@@ -36,8 +42,14 @@ can be made in code with glow, particles and simple shapes.
 
 ## Technology
 The art is flat 2D, so we draw it with PixiJS, a 2D renderer.
-Unity animations cannot be loaded in a browser. The poses must be converted from the
-`.anim` files or rebuilt; test this with one wizard first.
+Unity animations convert well: `npm run art` turns all 30 clips into data the browser plays.
+
+- `tools/unity.mjs` reads the clips, body layout and outfits. `tools/build-art.mjs` picks
+  what we use and writes it to `public/art`, which git ignores.
+- Open `/?poses=run,push` to see any clips frozen at six moments. `/?poses` lists all.
+- Casting uses the end of the `push` clip. While running, only the arms and head cast.
+- The painted people face left, and the painted fireball flies left.
+- Cloth is dyed in code, so a new wizard colour needs no new art.
 
 ## Licences
 - **Never commit purchased art to a public repo.** Our copies live in a separate private

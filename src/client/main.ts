@@ -1,6 +1,14 @@
-import { VERSION } from "pixi.js";
-import { TICK_RATE } from "../sim/config";
+import { Application } from "pixi.js";
+import { loadArt } from "./art";
+import { showPoses } from "./poses";
+import { Stage } from "./stage";
 
-const status = document.querySelector("#status");
-if (!status) throw new Error("Missing #status element");
-status.textContent = `Setup OK. PixiJS ${VERSION}, ${TICK_RATE} ticks per second. No game yet.`;
+const app = new Application();
+await app.init({ background: 0x14201c, resizeTo: window, antialias: true, autoDensity: true, resolution: window.devicePixelRatio });
+document.body.prepend(app.canvas);
+
+const art = await loadArt();
+const poses = new URLSearchParams(location.search).get("poses");
+if (poses !== null && art) showPoses(app, art, poses);
+else new Stage(app, art);
+document.body.dataset.ready = art ? "painted" : "placeholder";

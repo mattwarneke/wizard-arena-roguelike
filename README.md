@@ -8,7 +8,7 @@ An original game with its own spells, characters, arenas, art and audio, in the
 knockback-arena genre popularised by custom maps. The repo name is a
 working title.
 
-**Status:** project setup only. No gameplay yet.
+**Status:** early. One wizard can walk, aim and cast a fireball.
 
 ## Run it
 
@@ -16,6 +16,7 @@ Needs Node.js 26 (see `.nvmrc`).
 
 ```
 npm install
+npm run art      # only with the private art folder; skip it to use placeholder shapes
 npm run dev      # open the local page
 npm run check    # type-check, tests and production build
 ```

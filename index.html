@@ -4,9 +4,14 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />
     <title>wizard-arena-roguelike</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #14201c; }
+      canvas { display: block; cursor: crosshair; }
+      #help { position: fixed; left: 16px; bottom: 14px; margin: 0; color: #dfe9e2; font: 14px/1.5 system-ui, sans-serif; pointer-events: none; }
+    </style>
   </head>
   <body>
-    <p id="status">Loading…</p>
+    <p id="help">WASD to move, mouse to aim, left click to cast. Keys 1 to 4 change colour.</p>
     <script type="module" src="/src/client/main.ts"></script>
   </body>
 </html>

@@ -9,6 +9,7 @@
   },
   "scripts": {
     "prepare": "git config core.hooksPath .githooks",
+    "art": "node tools/build-art.mjs",
     "dev": "vite",
     "typecheck": "tsc -p src/sim && tsc -p .",
     "test": "vitest run",
@@ -19,7 +20,8 @@
   "devDependencies": {
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
   },
   "dependencies": {
     "pixi.js": "^8.24.0"
