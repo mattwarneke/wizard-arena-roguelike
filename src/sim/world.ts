@@ -49,9 +49,13 @@ export type GameEvent =
   | { type: "wizardOut"; wizard: number }
   | { type: "wizardReturned"; wizard: number };
 
+export type Mode = "practice" | "duel";
+
 export interface World {
   tick: number;
   nextId: number;
+  /** In practice, beaten wizards come back. In a duel they stay out. */
+  mode: Mode;
   pillars: readonly Pillar[];
   wizards: Wizard[];
   fireballs: Fireball[];
@@ -61,10 +65,15 @@ const step = 1 / TICK_RATE;
 const ticks = (seconds: number) => Math.round(seconds * TICK_RATE);
 
 /** One wizard per starting spot, with ids counting up from 1. */
-export function createWorld(homes: readonly Vector[] = [{ x: 0, y: 0 }], pillars: readonly Pillar[] = []): World {
+export function createWorld(
+  homes: readonly Vector[] = [{ x: 0, y: 0 }],
+  pillars: readonly Pillar[] = [],
+  mode: Mode = "practice",
+): World {
   return {
     tick: 0,
     nextId: homes.length + 1,
+    mode,
     pillars,
     wizards: homes.map((home, index) => ({
       id: index + 1,
@@ -228,7 +237,10 @@ function findStruck(world: World, fireball: Fireball): Wizard | undefined {
   let reach = balance.wizard.size + balance.fireball.size;
   for (const wizard of world.wizards) {
     if (wizard.id === fireball.owner || wizard.returnsAt !== null) continue;
-    const distance = distanceBetween(wizard.position, fireball.position);
+    const { x, y } = wizard.position;
+    // The closest part of the body, which stands up the screen from the feet.
+    const height = Math.max(y - balance.wizard.tall, Math.min(y, fireball.position.y));
+    const distance = distanceBetween({ x, y: height }, fireball.position);
     if (distance >= reach) continue;
     reach = distance;
     nearest = wizard;
@@ -252,13 +264,20 @@ function hit(wizard: Wizard, fireball: Fireball, events: GameEvent[]): void {
   });
 }
 
+/** Null while a duel is still going. The winner is null if everyone fell together. */
+export function duelResult(world: World): { winner: number | null } | null {
+  if (world.mode !== "duel") return null;
+  const standing = world.wizards.filter((wizard) => wizard.returnsAt === null);
+  return standing.length > 1 ? null : { winner: standing[0]?.id ?? null };
+}
+
 /** Burns anyone off the safe ground, then retires anyone with no health left. */
 function burn(world: World, wizard: Wizard, events: GameEvent[]): void {
   if (wizard.returnsAt !== null) return;
   if (isBurning(wizard)) wizard.health = Math.max(wizard.health - balance.arena.burn * step, 0);
   if (wizard.health > 0) return;
   wizard.casting = null;
-  wizard.returnsAt = world.tick + ticks(balance.wizard.returnAfter);
+  wizard.returnsAt = world.mode === "duel" ? Infinity : world.tick + ticks(balance.wizard.returnAfter);
   events.push({ type: "wizardOut", wizard: wizard.id });
 }
 

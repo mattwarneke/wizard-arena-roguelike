@@ -65,7 +65,7 @@ test("holding the button respects the cooldown", () => {
 test("a fireball fades at the end of its range", () => {
   const world = createWorld();
   run(world, 1 / TICK_RATE, { cast: true });
-  const events = run(world, 2, {});
+  const events = run(world, balance.fireball.range / balance.fireball.speed + 1, {});
   expect(world.fireballs).toHaveLength(0);
   expect(events.some((event) => event.type === "fireballFaded")).toBe(true);
 });

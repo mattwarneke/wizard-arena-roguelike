@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { balance, TICK_RATE } from "../src/sim/config";
 import { practiceTarget } from "../src/sim/practice";
-import { advance, createWorld, type Command, type GameEvent, type Vector, type World } from "../src/sim/world";
+import { advance, createWorld, duelResult, type Command, type GameEvent, type Vector, type World } from "../src/sim/world";
 
 const still: Command = { move: { x: 0, y: 0 }, aim: { x: 0, y: 0 }, cast: false };
 const { safeRadius } = balance.arena;
@@ -59,12 +59,13 @@ test("a worn-down wizard flies further than a fresh one", () => {
   expect(slide(maxHealth * 0.4)).toBeGreaterThan(slide(maxHealth) * 1.3);
 });
 
-test("at the centre, a fresh wizard stays safe and a nearly beaten one does not", () => {
-  const fresh = duel({ x: -3, y: 0 }, { x: 0, y: 0 });
+test("halfway to the fire, a fresh wizard stays safe and a nearly beaten one does not", () => {
+  const halfway = { x: safeRadius / 2, y: 0 };
+  const fresh = duel({ x: 1, y: 0 }, halfway);
   hitOnce(fresh);
-  expect(fromCentre(fresh.wizards[1]!)).toBeLessThan(safeRadius * 0.85);
+  expect(fromCentre(fresh.wizards[1]!)).toBeLessThan(safeRadius);
 
-  const worn = duel({ x: -3, y: 0 }, { x: 0, y: 0 });
+  const worn = duel({ x: 1, y: 0 }, halfway);
   worn.wizards[1]!.health = balance.fireball.damage + 10;
   const events = hitOnce(worn);
   expect(events.some((event) => event.type === "wizardOut" && event.wizard === 2)).toBe(true);
@@ -163,4 +164,32 @@ test("the practice target takes the full slide before walking back", () => {
     return most;
   };
   expect(furthest(true)).toBeGreaterThan(furthest(false) * 0.95);
+});
+
+test("a shot hits the head as drawn, but not the empty ground below the feet", () => {
+  const hits = (offset: number) => {
+    const world = duel({ x: -3, y: offset }, { x: 0, y: 0 });
+    const events = [...run(world, 1 / TICK_RATE, { cast: true, aim: { x: 5, y: offset } }), ...run(world, 2)];
+    return events.some((event) => event.type === "wizardHit");
+  };
+  // Up the screen is negative.
+  expect(hits(-1.4)).toBe(true);
+  expect(hits(1.4)).toBe(false);
+  expect(hits(-1.8)).toBe(false);
+});
+
+test("in a duel, beaten wizards stay out and the other one wins", () => {
+  const world = createWorld([{ x: 0, y: 0 }, { x: safeRadius + 1, y: 0 }], [], "duel");
+  world.wizards[1]!.health = 0.1;
+  expect(duelResult(world)).toBeNull();
+  const events = run(world, balance.wizard.returnAfter + 1);
+  expect(events.some((event) => event.type === "wizardReturned")).toBe(false);
+  expect(duelResult(world)).toEqual({ winner: 1 });
+});
+
+test("a duel where everyone falls together is a draw", () => {
+  const world = createWorld([{ x: safeRadius + 1, y: 0 }, { x: -safeRadius - 1, y: 0 }], [], "duel");
+  for (const wizard of world.wizards) wizard.health = 0.1;
+  run(world, 0.1);
+  expect(duelResult(world)).toEqual({ winner: null });
 });
