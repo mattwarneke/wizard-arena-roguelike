@@ -3,12 +3,14 @@ import { Bot, skills } from "../sim/bot";
 import { balance, TICK_RATE } from "../sim/config";
 import { practiceTarget } from "../sim/practice";
 import { createRandom } from "../sim/random";
-import { advance, createWorld, duelResult, type Command, type Fireball, type GameEvent, type Vector, type World } from "../sim/world";
+import { advance, createWorld, duelResult, type Command, type GameEvent, type Spell, type Vector, type World } from "../sim/world";
 import { Actor } from "./actor";
 import { colours, type Art, type Colour } from "./art";
 import { Dust } from "./dust";
+import { FireView } from "./fire-view";
 import { Ground } from "./ground";
 import { Input } from "./input";
+import { LobView } from "./lob-view";
 import { Menu } from "./menu";
 import { drawPillar } from "./pillar";
 import { between, glow, handHeight, smooth } from "./shapes";
@@ -37,6 +39,8 @@ export class Stage {
   private readonly above = new Container();
   private readonly actors = new Map<number, Actor>();
   private readonly balls = new Map<number, { view: Container; previous: Vector }>();
+  private readonly lobs = new Map<number, LobView>();
+  private readonly fires = new Map<number, FireView>();
   private behind = 0;
   private seconds = 0;
   /** Seconds left of the brief stop that gives a hit its weight. */
@@ -81,6 +85,10 @@ export class Stage {
   private begin(mode: World["mode"], apart: number, rival: () => Command): void {
     for (const { view } of this.balls.values()) view.destroy({ children: true });
     this.balls.clear();
+    for (const lob of this.lobs.values()) lob.destroy();
+    this.lobs.clear();
+    for (const fire of this.fires.values()) fire.destroy();
+    this.fires.clear();
     for (const actor of this.actors.values()) actor.destroy();
     this.actors.clear();
     this.world = createWorld([{ x: -apart, y: 0 }, { x: apart, y: 0 }], balance.arena.pillars, mode);
@@ -122,7 +130,7 @@ export class Stage {
       for (const actor of this.actors.values()) actor.remember();
       for (const ball of this.world.fireballs) this.balls.get(ball.id)!.previous = { ...ball.position };
       const commands = new Map([
-        [playerId, this.input.read((screen) => this.toArena(screen))],
+        [playerId, this.readPlayer()],
         [rivalId, this.rival()],
       ]);
       for (const event of advance(this.world, commands)) this.react(event);
@@ -131,12 +139,21 @@ export class Stage {
     this.draw(this.behind * TICK_RATE, elapsed);
   }
 
+  private readPlayer(): Command {
+    const player = this.world.wizards.find((wizard) => wizard.id === playerId)!;
+    return this.input.read(
+      (screen, spell) => this.toArena(screen, spell),
+      (spell) => player.casting === null && this.world.tick + 1 >= player.readyAt[spell],
+    );
+  }
+
   private react(event: GameEvent): void {
     switch (event.type) {
       case "fireballReleased": {
         const ball = this.world.fireballs.find((each) => each.id === event.fireball);
         if (!ball) return;
-        const view = this.fireball(ball);
+        const view = this.flame(this.actors.get(ball.owner)!.colour, balance.fireball.size);
+        view.rotation = Math.atan2(ball.direction.y, ball.direction.x) + Math.PI;
         this.balls.set(ball.id, { view, previous: { ...ball.position } });
         this.standing.addChild(view);
         return;
@@ -146,6 +163,23 @@ export class Stage {
       case "fireballBlocked":
         this.dust.kick(event.position, 0.2);
         return this.removeBall(event.fireball, event.owner, event.position, 1);
+      case "lobReleased": {
+        const lob = this.world.lobs.find((each) => each.id === event.lob);
+        if (!lob) return;
+        const { colour } = this.actors.get(lob.owner)!;
+        const view = new LobView(lob, this.flame(colour, 0.45), glow[colour]);
+        this.lobs.set(lob.id, view);
+        this.floor.addChildAt(view.mark, 0);
+        this.magic.addChild(view.flame);
+        return;
+      }
+      case "lobLanded":
+        this.lobs.get(event.lob)?.destroy();
+        this.lobs.delete(event.lob);
+        this.burst(event.position, this.actors.get(event.owner)!.colour, balance.lob.radius * 2.3);
+        this.dust.kick(event.position, 0.8);
+        this.shake = Math.max(this.shake, 0.1);
+        return;
       case "wizardSlammed": {
         const strength = Math.min(event.speed / balance.knockback.most, 1);
         this.dust.kick(event.position, strength);
@@ -155,7 +189,7 @@ export class Stage {
       }
       case "wizardHit": {
         const strength = event.launch / balance.knockback.most;
-        this.removeBall(event.fireball, event.by, event.position, 1.1 + strength);
+        if (event.fireball !== null) this.removeBall(event.fireball, event.by, event.position, 1.1 + strength);
         this.actors.get(event.wizard)!.struck();
         this.pause = 0.03 + strength * 0.06;
         this.shake = Math.max(this.shake, strength * 0.2);
@@ -172,7 +206,8 @@ export class Stage {
   private removeBall(id: number, owner: number, at: Vector, size: number): void {
     this.balls.get(id)?.view.destroy({ children: true });
     this.balls.delete(id);
-    this.burst(at, this.actors.get(owner)!.colour, size);
+    const middle = { x: at.x, y: at.y - handHeight };
+    this.burst(middle, this.actors.get(owner)!.colour, size * balance.fireball.size * 2.4);
   }
 
   private draw(blend: number, elapsed: number): void {
@@ -185,14 +220,33 @@ export class Stage {
       view.position.set(place.x, place.y - handHeight);
       view.zIndex = place.y;
     }
+    for (const lob of this.lobs.values()) lob.draw(this.world.tick, blend);
+    this.drawFires();
     this.shake *= Math.exp(-elapsed * 12);
     this.scene.position.set((Math.random() - 0.5) * 2 * this.shake, (Math.random() - 0.5) * 2 * this.shake);
   }
 
-  private fireball(ball: Fireball): Container {
-    const { colour } = this.actors.get(ball.owner)!;
+  private drawFires(): void {
+    const { fires, tick } = this.world;
+    for (const fire of fires) {
+      if (this.fires.has(fire.id)) continue;
+      const view = new FireView(fire, this.art, this.actors.get(fire.owner)!.colour);
+      this.fires.set(fire.id, view);
+      this.floor.addChildAt(view.ground, 0);
+      this.standing.addChild(...view.flames);
+    }
+    for (const [id, view] of this.fires) {
+      if (fires.some((fire) => fire.id === id)) view.draw(tick);
+      else {
+        view.destroy();
+        this.fires.delete(id);
+      }
+    }
+  }
+
+  /** A burning ball with its tail to the right, `size` metres in radius. */
+  private flame(colour: Colour, size: number): Container {
     const view = new Container();
-    const { size } = balance.fireball;
     const light = smooth();
     const lightStep = size * 36;
     for (let ring = 6; ring > 0; ring--) light.circle(0, 0, ring * lightStep).fill({ color: glow[colour], alpha: 0.05 });
@@ -214,16 +268,15 @@ export class Stage {
           .fill(glow[colour]),
       );
     }
-    view.rotation = Math.atan2(ball.direction.y, ball.direction.x) + Math.PI;
     return view;
   }
 
-  private burst(at: Vector, colour: Colour, size: number): void {
+  private burst(at: Vector, colour: Colour, width: number): void {
     if (!this.art) return;
     const burst = new AnimatedSprite(this.art.burst[colour]);
     burst.anchor.set(0.5);
-    burst.scale.set((2.4 * size) / 587);
-    burst.position.set(at.x, at.y - handHeight);
+    burst.scale.set(width / 587);
+    burst.position.copyFrom(at);
     burst.animationSpeed = 0.5;
     burst.loop = false;
     burst.onComplete = () => burst.destroy();
@@ -241,11 +294,13 @@ export class Stage {
     this.arena.position.set(width / 2, height / 2 + (headroom / 2) * scale);
   }
 
-  private toArena(screen: Vector): Vector {
+  private toArena(screen: Vector, spell: Spell | null): Vector {
+    // Fireballs are drawn at hand height, so aim there and they fly right through the cursor.
+    // Lobs land on the ground, exactly under it.
+    const lift = spell === "lob" ? 0 : handHeight;
     return {
       x: (screen.x - this.arena.x) / this.arena.scale.x,
-      // Magic is drawn at hand height, so aim there: shots then fly right through the cursor.
-      y: (screen.y - this.arena.y) / this.arena.scale.y + handHeight,
+      y: (screen.y - this.arena.y) / this.arena.scale.y + lift,
     };
   }
 }

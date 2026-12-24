@@ -1,6 +1,6 @@
 import { Container } from "pixi.js";
 import { balance, TICK_RATE } from "../sim/config";
-import { isBurning, type Vector, type Wizard } from "../sim/world";
+import type { Vector, Wizard } from "../sim/world";
 import type { Art, Colour } from "./art";
 import { HealthBar } from "./health-bar";
 import { between, glow, handHeight, smooth } from "./shapes";
@@ -18,6 +18,8 @@ export class Actor {
   readonly above = new Container();
   colour: Colour = "red";
   private readonly aimMark = smooth();
+  /** Fills up under the player's feet until the lob is ready again. */
+  private readonly lobRing = smooth();
   private readonly shadow = smooth().ellipse(0, 0, 34, 13).fill({ color: 0x000000, alpha: 0.35 });
   private readonly charge = new Container();
   private readonly chargeLight = smooth();
@@ -34,9 +36,9 @@ export class Actor {
     this.view.container.scale.set(1.25 / 100);
     this.health = new HealthBar(isPlayer ? 0x6fd36a : 0xe8604a);
     this.health.container.y = -1.85;
-    this.aimMark.visible = isPlayer;
+    this.aimMark.visible = this.lobRing.visible = isPlayer;
     this.charge.addChild(this.chargeLight);
-    this.floor.addChild(this.aimMark, this.shadow);
+    this.floor.addChild(this.lobRing, this.aimMark, this.shadow);
     this.body.addChild(this.view.container);
     this.above.addChild(this.charge, this.health.container);
     this.setColour(colour);
@@ -78,7 +80,8 @@ export class Actor {
     const sliding = Math.hypot(wizard.push.x, wizard.push.y);
     const tumbling = sliding > tumbleSpeed;
 
-    const { windUp, recovery, startDistance } = balance.fireball;
+    const { startDistance } = balance.fireball;
+    const { windUp, recovery } = balance[wizard.casting?.spell ?? "fireball"];
     const direction = wizard.casting?.direction ?? wizard.aim;
     if (!out && Math.abs(direction.x) > 0.08) this.facing = direction.x > 0 ? 1 : -1;
     const age = wizard.casting ? (tick - wizard.casting.startedAt + blend) / TICK_RATE : 0;
@@ -92,13 +95,14 @@ export class Actor {
     });
     // Tip over in the direction of the slide.
     this.view.container.rotation = out ? 0 : (wizard.push.x / balance.knockback.most) * 0.9;
-    const flicker = isBurning(wizard) && Math.sin(seconds * 28) > 0;
+    const flicker = wizard.burning && Math.sin(seconds * 28) > 0;
     this.view.container.tint = this.flash > 0 ? 0xff7a5a : flicker ? 0xffb070 : 0xffffff;
     const fade = out ? Math.max(1 - Math.max(this.outFor - 1, 0) * 2.5, 0) : 1;
     this.body.alpha = fade;
     this.shadow.alpha = fade;
     this.health.container.visible = !out;
     this.health.update(wizard.health / balance.wizard.health, elapsed);
+    this.drawLobRing(1 - Math.max(wizard.readyAt.lob - tick - blend, 0) / (balance.lob.cooldown * TICK_RATE));
     this.aimMark.rotation = Math.atan2(wizard.aim.y, wizard.aim.x);
 
     const charging = wizard.casting !== null && !wizard.casting.released;
@@ -107,5 +111,14 @@ export class Actor {
       this.charge.position.set(direction.x * startDistance, direction.y * startDistance - handHeight);
       this.charge.scale.set((0.3 + (0.9 * age) / windUp) * balance.fireball.size * 5);
     }
+  }
+
+  private drawLobRing(share: number): void {
+    const ready = share >= 1;
+    this.lobRing.clear();
+    if (!ready) this.lobRing.circle(0, 0, 52).stroke({ color: 0x0b1512, width: 6, alpha: 0.4 });
+    this.lobRing
+      .arc(0, 0, 52, -Math.PI / 2, -Math.PI / 2 + Math.min(share, 0.9999) * Math.PI * 2)
+      .stroke({ color: glow[this.colour], width: ready ? 6 : 4, alpha: ready ? 0.9 : 0.5 });
   }
 }

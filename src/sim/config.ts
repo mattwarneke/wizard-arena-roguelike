@@ -27,14 +27,29 @@ export const balance = {
     windUp: 0.2,
     recovery: 0.2,
     cooldown: 1.1,
-    /** Must stay above walking speed, or nobody walking away can be hit. */
-    speed: 4.8,
+    /** Slow enough to see and sidestep from most of the arena away. A test holds us to that. */
+    speed: 7.5,
     range: 11,
     startDistance: 1,
     size: 0.6,
     /** Smaller than `size`, so shots do not snag on pillars they seem to miss. */
     core: 0.45,
     damage: 16,
+  },
+  /** Flies over pillars and bursts where it lands, throwing everyone nearby outward. */
+  lob: {
+    windUp: 0.25,
+    recovery: 0.2,
+    cooldown: 4,
+    /** Seconds in the air, however far it goes. The mark shows for all of it. */
+    flight: 1,
+    range: 9,
+    radius: 1.6,
+    damage: 14,
+    /** Share of the usual knockback. */
+    force: 0.85,
+    /** The ground it leaves alight, and the health a second that takes from anyone, thrower included. */
+    fire: { seconds: 2.5, burn: 12 },
   },
   /**
    * A hit launches at `least` metres a second on a fresh wizard, rising to `most` as health

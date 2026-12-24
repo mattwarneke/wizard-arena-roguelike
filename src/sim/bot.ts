@@ -1,6 +1,6 @@
 import { balance, TICK_RATE } from "./config";
 import { isClear, wayAround } from "./steer";
-import type { Command, Fireball, Vector, Wizard, World } from "./world";
+import type { Command, Fire, Fireball, Lob, Spell, Vector, Wizard, World } from "./world";
 
 export const levels = ["easy", "medium", "hard"] as const;
 export type Level = (typeof levels)[number];
@@ -18,18 +18,22 @@ export interface Skill {
   hesitation: number;
   /** Distance it likes to fight from. Closer leaves less time to dodge. */
   distance: number;
+  /** Longest extra wait before each lob at a rival in the open. Hiders get one at once. */
+  lobWait: number;
 }
 
 /** First guesses, checked by bot-versus-bot rounds in the tests. */
 export const skills: Record<Level, Skill> = {
-  easy: { reaction: 0.6, aimError: 0.22, lead: 0, dodge: 0.25, hesitation: 1.4, distance: 7 },
-  medium: { reaction: 0.4, aimError: 0.12, lead: 0.45, dodge: 0.6, hesitation: 0.6, distance: 6 },
-  hard: { reaction: 0.25, aimError: 0.05, lead: 0.8, dodge: 0.85, hesitation: 0.2, distance: 5 },
+  easy: { reaction: 0.6, aimError: 0.22, lead: 0, dodge: 0.25, hesitation: 1.4, distance: 7, lobWait: 9 },
+  medium: { reaction: 0.4, aimError: 0.12, lead: 0.45, dodge: 0.6, hesitation: 0.6, distance: 6, lobWait: 6 },
+  hard: { reaction: 0.25, aimError: 0.05, lead: 0.8, dodge: 0.85, hesitation: 0.2, distance: 5, lobWait: 3 },
 };
 
 interface Sighting {
   rivals: { position: Vector; velocity: Vector }[];
   shots: Pick<Fireball, "id" | "position" | "direction">[];
+  lobs: Pick<Lob, "id" | "target">[];
+  fires: Pick<Fire, "position" | "radius">[];
 }
 
 /** People change direction often, so guessing further ahead than this misses more. */
@@ -55,7 +59,10 @@ export class Bot {
   private strafeUntil = 0;
   private chasing = true;
   private huntUntil = 0;
+  /** When it will lob at a rival it can no longer see, or null while it can see them. */
+  private flushAt: number | null = null;
   private shootAt: number;
+  private lobAt: number;
 
   constructor(
     private readonly id: number,
@@ -63,25 +70,42 @@ export class Bot {
     private readonly random: () => number,
   ) {
     this.shootAt = (0.8 + random() * skill.hesitation) * TICK_RATE;
+    this.lobAt = (2 + random() * skill.lobWait) * TICK_RATE;
   }
 
   decide(world: World): Command {
     const self = world.wizards.find((wizard) => wizard.id === this.id)!;
     const seen = this.look(world);
     const rival = this.nearest(self, seen);
-    if (self.returnsAt !== null || !rival) return { move: still, aim: along(self.position, self.aim, 1), cast: false };
+    if (self.returnsAt !== null || !rival) return { move: still, aim: along(self.position, self.aim, 1), cast: null };
 
     const away = minus(rival.position, self.position);
     const open = isClear(self.position, rival.position, world.pillars, balance.fireball.core);
-    const escape = this.escape(self, seen.shots);
-    const inReach = size(away) < balance.fireball.range * 0.9;
-    const cast = open && inReach && !escape && world.tick >= this.shootAt && world.tick >= self.readyAt && !self.casting;
-    if (cast) this.shootAt = world.tick + (balance.fireball.cooldown + this.random() * this.skill.hesitation) * TICK_RATE;
+    const escape = this.escape(self, seen.shots) ?? this.leaveMark(self, seen.lobs);
+    const cast = escape || self.casting ? null : this.chooseSpell(world, self, size(away), open);
     return {
-      move: this.stayIn(self, escape ?? (open ? this.circle(world, away) : this.hunt(self, rival.position, away, world))),
-      aim: this.aimAt(self, rival),
+      move: this.stayIn(self, escape ?? this.leaveFire(self, seen.fires) ?? (open ? this.circle(world, away) : this.hunt(self, rival.position, away, world))),
+      aim: this.aimAt(self, rival, cast ?? "fireball"),
       cast,
     };
+  }
+
+  private chooseSpell(world: World, self: Wizard, distance: number, open: boolean): Spell | null {
+    const { tick } = world;
+    const wait = (longest: number) => this.random() * longest * TICK_RATE;
+    if (tick >= self.readyAt.lob && distance < balance.lob.range && (tick >= this.lobAt || !open)) {
+      // Give a hider a moment to come out before flushing them.
+      if (!open && this.flushAt === null) this.flushAt = tick + wait(this.skill.hesitation);
+      if (open || tick >= this.flushAt!) {
+        this.lobAt = tick + balance.lob.cooldown * TICK_RATE + wait(this.skill.lobWait);
+        this.flushAt = null;
+        return "lob";
+      }
+    }
+    if (open) this.flushAt = null;
+    if (!open || distance > balance.fireball.range * 0.9 || tick < this.shootAt || tick < self.readyAt.fireball) return null;
+    this.shootAt = tick + balance.fireball.cooldown * TICK_RATE + wait(this.skill.hesitation);
+    return "fireball";
   }
 
   /** Remembers this moment and returns the one from `reaction` seconds ago. */
@@ -93,6 +117,8 @@ export class Bot {
       shots: world.fireballs
         .filter((shot) => shot.owner !== this.id)
         .map(({ id, position, direction }) => ({ id, position: { ...position }, direction })),
+      lobs: world.lobs.filter((lob) => lob.owner !== this.id).map(({ id, target }) => ({ id, target })),
+      fires: world.fires.map(({ position, radius }) => ({ position, radius })),
     });
     if (this.memory.length > this.skill.reaction * TICK_RATE + 1) this.memory.shift();
     return this.memory[0]!;
@@ -103,9 +129,10 @@ export class Bot {
     return [...seen.rivals].sort((a, b) => distance(a) - distance(b))[0];
   }
 
-  private aimAt(self: Wizard, rival: Sighting["rivals"][number]): Vector {
-    const { speed, windUp } = balance.fireball;
-    const flight = size(minus(rival.position, self.position)) / speed;
+  private aimAt(self: Wizard, rival: Sighting["rivals"][number], spell: Spell): Vector {
+    const { windUp } = balance[spell];
+    const distance = size(minus(rival.position, self.position));
+    const flight = spell === "lob" ? balance.lob.flight : distance / balance.fireball.speed;
     const target = along(rival.position, rival.velocity, Math.min(this.skill.reaction + windUp + flight, foresight) * this.skill.lead);
     const line = minus(target, self.position);
     const wobble = (this.random() * 2 - 1) * this.skill.aimError;
@@ -141,6 +168,28 @@ export class Bot {
       way = { x: sideways.x * side, y: sideways.y * side };
     }
     return way;
+  }
+
+  /** The shortest way out of a marked spot, or null when standing clear. */
+  private leaveMark(self: Wizard, lobs: Sighting["lobs"]): Vector | null {
+    for (const lob of lobs) {
+      const outward = minus(self.position, lob.target);
+      if (size(outward) > balance.lob.radius + 0.4) continue;
+      // Marks are easier to read than shots, so more get noticed.
+      if (!this.dodges.has(lob.id)) this.dodges.set(lob.id, this.random() < (1 + this.skill.dodge) / 2 ? 1 : null);
+      if (this.dodges.get(lob.id) === null) continue;
+      return size(outward) > 0.1 ? outward : { x: -self.position.x || 1, y: -self.position.y };
+    }
+    return null;
+  }
+
+  /** Straight out of any burning patch. Fires are easy to see, so every level tries. */
+  private leaveFire(self: Wizard, fires: Sighting["fires"]): Vector | null {
+    for (const fire of fires) {
+      const outward = minus(self.position, fire.position);
+      if (size(outward) < fire.radius + 0.1) return size(outward) > 0.1 ? outward : { x: 1, y: 0 };
+    }
+    return null;
   }
 
   /** Strafes around the rival while drifting to its favourite distance. */

@@ -8,12 +8,14 @@ export interface Vector {
 export interface Pillar extends Vector {
   radius: number;
 }
+export type Spell = "fireball" | "lob";
+
 /** What a player or bot asks for on one tick. */
 export interface Command {
   move: Vector;
   /** The point being aimed at, in arena metres. */
   aim: Vector;
-  cast: boolean;
+  cast: Spell | null;
 }
 export interface Wizard {
   id: number;
@@ -25,12 +27,15 @@ export interface Wizard {
   /** Sliding from knockback. */
   push: Vector;
   health: number;
+  /** Standing in fire right now. */
+  burning: boolean;
   /** The tick it returns on, or null while it is fighting. */
   returnsAt: number | null;
   aim: Vector;
   /** Set from the button press until recovery ends. */
-  casting: { startedAt: number; direction: Vector; released: boolean } | null;
-  readyAt: number;
+  casting: { spell: Spell; startedAt: number; direction: Vector; target: Vector; released: boolean } | null;
+  /** The tick each spell can next be cast on. */
+  readyAt: Record<Spell, number>;
 }
 export interface Fireball {
   id: number;
@@ -39,13 +44,32 @@ export interface Fireball {
   direction: Vector;
   travelled: number;
 }
+/** In the air, over everything, on its way to a marked spot. */
+export interface Lob {
+  id: number;
+  owner: number;
+  from: Vector;
+  target: Vector;
+  launchedAt: number;
+  landsAt: number;
+}
+/** Ground set alight for a while. */
+export interface Fire {
+  id: number;
+  owner: number;
+  position: Vector;
+  radius: number;
+  endsAt: number;
+}
 export type GameEvent =
   | { type: "castStarted"; wizard: number }
   | { type: "fireballReleased"; fireball: number }
   | { type: "fireballFaded"; fireball: number; owner: number; position: Vector }
   | { type: "fireballBlocked"; fireball: number; owner: number; position: Vector }
   | { type: "wizardSlammed"; wizard: number; position: Vector; speed: number }
-  | { type: "wizardHit"; wizard: number; by: number; fireball: number; position: Vector; launch: number }
+  | { type: "lobReleased"; lob: number }
+  | { type: "lobLanded"; lob: number; owner: number; position: Vector }
+  | { type: "wizardHit"; wizard: number; by: number; fireball: number | null; position: Vector; launch: number }
   | { type: "wizardOut"; wizard: number }
   | { type: "wizardReturned"; wizard: number };
 
@@ -59,6 +83,8 @@ export interface World {
   pillars: readonly Pillar[];
   wizards: Wizard[];
   fireballs: Fireball[];
+  lobs: Lob[];
+  fires: Fire[];
 }
 
 const step = 1 / TICK_RATE;
@@ -82,12 +108,15 @@ export function createWorld(
       velocity: { x: 0, y: 0 },
       push: { x: 0, y: 0 },
       health: balance.wizard.health,
+      burning: false,
       returnsAt: null,
       aim: { x: 1, y: 0 },
       casting: null,
-      readyAt: 0,
+      readyAt: { fireball: 0, lob: 0 },
     })),
     fireballs: [],
+    lobs: [],
+    fires: [],
   };
 }
 
@@ -105,7 +134,7 @@ export function advance(world: World, commands: ReadonlyMap<number, Command>): G
     if (command) aim(wizard, command.aim);
     move(wizard, command?.move ?? { x: 0, y: 0 });
     for (const pillar of world.pillars) bump(wizard, pillar, events);
-    cast(world, wizard, command?.cast ?? false, events);
+    cast(world, wizard, command, events);
   }
   world.fireballs = world.fireballs.filter((fireball) => {
     const struck = findStruck(world, fireball);
@@ -131,6 +160,12 @@ export function advance(world: World, commands: ReadonlyMap<number, Command>): G
     });
     return false;
   });
+  world.lobs = world.lobs.filter((lob) => {
+    if (world.tick < lob.landsAt) return true;
+    land(world, lob, events);
+    return false;
+  });
+  world.fires = world.fires.filter((fire) => world.tick < fire.endsAt);
   for (const wizard of world.wizards) burn(world, wizard, events);
   return events;
 }
@@ -195,33 +230,83 @@ function distanceBetween(a: Vector, b: Vector): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
-function cast(world: World, wizard: Wizard, pressed: boolean, events: GameEvent[]): void {
-  const { windUp, recovery, cooldown, startDistance } = balance.fireball;
-  if (pressed && !wizard.casting && world.tick >= wizard.readyAt) {
-    // The direction is fixed at the press, so a cast goes where the player clicked.
-    wizard.casting = { startedAt: world.tick, direction: { ...wizard.aim }, released: false };
-    wizard.readyAt = world.tick + ticks(cooldown);
+function cast(world: World, wizard: Wizard, command: Command | undefined, events: GameEvent[]): void {
+  const wanted = command?.cast;
+  if (command && wanted && !wizard.casting && world.tick >= wizard.readyAt[wanted]) {
+    // Everything is fixed at the press, so a cast goes where the player clicked.
+    wizard.casting = {
+      spell: wanted,
+      startedAt: world.tick,
+      direction: { ...wizard.aim },
+      target: withinReach(wizard.position, command.aim),
+      released: false,
+    };
+    wizard.readyAt[wanted] = world.tick + ticks(balance[wanted].cooldown);
     events.push({ type: "castStarted", wizard: wizard.id });
   }
   const casting = wizard.casting;
   if (!casting) return;
+  const { windUp, recovery } = balance[casting.spell];
   const age = world.tick - casting.startedAt;
   if (!casting.released && age >= ticks(windUp)) {
     casting.released = true;
-    const fireball: Fireball = {
-      id: world.nextId++,
-      owner: wizard.id,
-      position: {
-        x: wizard.position.x + casting.direction.x * startDistance,
-        y: wizard.position.y + casting.direction.y * startDistance,
-      },
-      direction: casting.direction,
-      travelled: 0,
-    };
-    world.fireballs.push(fireball);
-    events.push({ type: "fireballReleased", fireball: fireball.id });
+    if (casting.spell === "lob") throwLob(world, wizard, casting.target, events);
+    else shootFireball(world, wizard, casting.direction, events);
   }
   if (age >= ticks(windUp + recovery)) wizard.casting = null;
+}
+
+/** The lob's target, pulled in if it is too far away. */
+function withinReach(from: Vector, target: Vector): Vector {
+  const share = Math.min(balance.lob.range / Math.max(distanceBetween(from, target), 0.01), 1);
+  return { x: from.x + (target.x - from.x) * share, y: from.y + (target.y - from.y) * share };
+}
+
+function shootFireball(world: World, wizard: Wizard, direction: Vector, events: GameEvent[]): void {
+  const { startDistance } = balance.fireball;
+  const fireball: Fireball = {
+    id: world.nextId++,
+    owner: wizard.id,
+    position: {
+      x: wizard.position.x + direction.x * startDistance,
+      y: wizard.position.y + direction.y * startDistance,
+    },
+    direction,
+    travelled: 0,
+  };
+  world.fireballs.push(fireball);
+  events.push({ type: "fireballReleased", fireball: fireball.id });
+}
+
+function throwLob(world: World, wizard: Wizard, target: Vector, events: GameEvent[]): void {
+  const lob: Lob = {
+    id: world.nextId++,
+    owner: wizard.id,
+    from: { ...wizard.position },
+    target,
+    launchedAt: world.tick,
+    landsAt: world.tick + ticks(balance.lob.flight),
+  };
+  world.lobs.push(lob);
+  events.push({ type: "lobReleased", lob: lob.id });
+}
+
+/** Bursts on the marked spot. Anyone with their feet inside the mark flies outward. */
+function land(world: World, lob: Lob, events: GameEvent[]): void {
+  events.push({ type: "lobLanded", lob: lob.id, owner: lob.owner, position: { ...lob.target } });
+  const { radius, damage, force, fire } = balance.lob;
+  world.fires.push({ id: world.nextId++, owner: lob.owner, position: { ...lob.target }, radius, endsAt: world.tick + ticks(fire.seconds) });
+  for (const wizard of world.wizards) {
+    if (wizard.id === lob.owner || wizard.returnsAt !== null) continue;
+    const distance = distanceBetween(wizard.position, lob.target);
+    if (distance > radius) continue;
+    // Dead centre has no outward, so carry on the way the lob was going.
+    const [start, end] = distance > 0.05 ? [lob.target, wizard.position] : [lob.from, lob.target];
+    const length = Math.max(distanceBetween(start, end), 0.01);
+    const direction = { x: (end.x - start.x) / length, y: (end.y - start.y) / length };
+    const launch = strike(wizard, direction, damage, force);
+    events.push({ type: "wizardHit", wizard: wizard.id, by: lob.owner, fireball: null, position: { ...wizard.position }, launch });
+  }
 }
 
 function moveFireball(fireball: Fireball): void {
@@ -249,11 +334,7 @@ function findStruck(world: World, fireball: Fireball): Wizard | undefined {
 }
 
 function hit(wizard: Wizard, fireball: Fireball, events: GameEvent[]): void {
-  wizard.health = Math.max(wizard.health - balance.fireball.damage, 0);
-  const { least, most } = balance.knockback;
-  const launch = least + (most - least) * (1 - wizard.health / balance.wizard.health);
-  // A new hit replaces the old slide, so quick hits cannot add up past the limit.
-  wizard.push = { x: fireball.direction.x * launch, y: fireball.direction.y * launch };
+  const launch = strike(wizard, fireball.direction, balance.fireball.damage, 1);
   events.push({
     type: "wizardHit",
     wizard: wizard.id,
@@ -264,6 +345,16 @@ function hit(wizard: Wizard, fireball: Fireball, events: GameEvent[]): void {
   });
 }
 
+/** Hurts a wizard and sends them sliding. Returns the launch speed. */
+function strike(wizard: Wizard, direction: Vector, damage: number, force: number): number {
+  wizard.health = Math.max(wizard.health - damage, 0);
+  const { least, most } = balance.knockback;
+  const launch = (least + (most - least) * (1 - wizard.health / balance.wizard.health)) * force;
+  // A new hit replaces the old slide, so quick hits cannot add up past the limit.
+  wizard.push = { x: direction.x * launch, y: direction.y * launch };
+  return launch;
+}
+
 /** Null while a duel is still going. The winner is null if everyone fell together. */
 export function duelResult(world: World): { winner: number | null } | null {
   if (world.mode !== "duel") return null;
@@ -271,18 +362,24 @@ export function duelResult(world: World): { winner: number | null } | null {
   return standing.length > 1 ? null : { winner: standing[0]?.id ?? null };
 }
 
-/** Burns anyone off the safe ground, then retires anyone with no health left. */
+/** Burns anyone off the safe ground or standing in a fire, then retires anyone with no health left. */
 function burn(world: World, wizard: Wizard, events: GameEvent[]): void {
   if (wizard.returnsAt !== null) return;
-  if (isBurning(wizard)) wizard.health = Math.max(wizard.health - balance.arena.burn * step, 0);
+  const rate = burnRate(world, wizard);
+  wizard.burning = rate > 0;
+  wizard.health = Math.max(wizard.health - rate * step, 0);
   if (wizard.health > 0) return;
   wizard.casting = null;
+  wizard.burning = false;
   wizard.returnsAt = world.mode === "duel" ? Infinity : world.tick + ticks(balance.wizard.returnAfter);
   events.push({ type: "wizardOut", wizard: wizard.id });
 }
 
-export function isBurning(wizard: Wizard): boolean {
-  return wizard.returnsAt === null && Math.hypot(wizard.position.x, wizard.position.y) > balance.arena.safeRadius;
+/** Health lost a second here. Overlapping fires do not add up. */
+function burnRate(world: World, { position }: Wizard): number {
+  if (Math.hypot(position.x, position.y) > balance.arena.safeRadius) return balance.arena.burn;
+  const inFire = world.fires.some((fire) => distanceBetween(fire.position, position) < fire.radius);
+  return inFire ? balance.lob.fire.burn : 0;
 }
 
 function comeBack(wizard: Wizard, events: GameEvent[]): void {

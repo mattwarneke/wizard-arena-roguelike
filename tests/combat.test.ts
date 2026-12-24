@@ -3,7 +3,7 @@ import { balance, TICK_RATE } from "../src/sim/config";
 import { practiceTarget } from "../src/sim/practice";
 import { advance, createWorld, duelResult, type Command, type GameEvent, type Vector, type World } from "../src/sim/world";
 
-const still: Command = { move: { x: 0, y: 0 }, aim: { x: 0, y: 0 }, cast: false };
+const still: Command = { move: { x: 0, y: 0 }, aim: { x: 0, y: 0 }, cast: null };
 const { safeRadius } = balance.arena;
 const maxHealth = balance.wizard.health;
 
@@ -27,7 +27,7 @@ function run(world: World, seconds: number, first: Partial<Command> = {}, second
 }
 /** Wizard 1 throws one fireball at wizard 2, then everything settles. */
 function hitOnce(world: World, second: Partial<Command> = {}): GameEvent[] {
-  const events = run(world, 1 / TICK_RATE, { aim: { ...world.wizards[1]!.position }, cast: true }, second);
+  const events = run(world, 1 / TICK_RATE, { aim: { ...world.wizards[1]!.position }, cast: "fireball" }, second);
   return [...events, ...run(world, 3, {}, second)];
 }
 const fromCentre = ({ position }: { position: Vector }) => Math.hypot(position.x, position.y);
@@ -44,7 +44,7 @@ test("a fireball hits once, hurts, pushes and is used up", () => {
 
 test("a fireball never hits the wizard who threw it", () => {
   const world = duel({ x: -3, y: 0 }, { x: 0, y: 4 });
-  run(world, 1 / TICK_RATE, { cast: true, aim: { x: 3, y: 0 } });
+  run(world, 1 / TICK_RATE, { cast: "fireball", aim: { x: 3, y: 0 } });
   run(world, 1.5, { move: { x: 1, y: 0 } });
   expect(world.wizards[0]!.health).toBe(maxHealth);
 });
@@ -78,7 +78,7 @@ test("no single hit can cross the safe area", () => {
 test("steering against a hit shortens the slide without cancelling it", () => {
   const furthest = (move: Vector) => {
     const world = duel({ x: -3, y: 0 }, { x: 0, y: 0 });
-    run(world, 1 / TICK_RATE, { cast: true });
+    run(world, 1 / TICK_RATE, { cast: "fireball" });
     let most = 0;
     for (let i = 0; i < 2 * TICK_RATE; i++) {
       const struck = world.wizards[1]!.health < maxHealth;
@@ -93,13 +93,23 @@ test("steering against a hit shortens the slide without cancelling it", () => {
   expect(fighting).toBeGreaterThan(drifting * 0.3);
 });
 
-test("walking sideways dodges an ordinary shot from half an arena away", () => {
-  const world = duel({ x: -safeRadius, y: 0 }, { x: 0, y: 0 });
-  const reaction = 0.25;
-  run(world, 1 / TICK_RATE, { cast: true });
-  run(world, balance.fireball.windUp + reaction);
-  const events = run(world, 1.5, {}, { move: { x: 0, y: 1 } });
-  expect(events.some((event) => event.type === "wizardHit")).toBe(false);
+/** Seconds a person needs to see a shot leave and press a key. */
+const humanReaction = 0.5;
+
+test("from most of the arena away, a person can see a fireball and sidestep it", () => {
+  const apart = safeRadius;
+  for (const [from, sidestep] of [
+    [{ x: -apart, y: 0 }, { x: 0, y: 1 }],
+    [{ x: -apart, y: 0 }, { x: 0, y: -1 }],
+    [{ x: 0, y: -apart }, { x: 1, y: 0 }],
+    [{ x: 0, y: apart }, { x: 1, y: 0 }],
+  ] as const) {
+    const world = duel(from, { x: 0, y: 0 });
+    run(world, 1 / TICK_RATE, { cast: "fireball" });
+    run(world, balance.fireball.windUp + humanReaction);
+    const events = run(world, 3, {}, { move: sidestep });
+    expect(events.some((event) => event.type === "wizardHit"), JSON.stringify(sidestep)).toBe(false);
+  }
 });
 
 test("standing in the fire burns over time instead of killing at once", () => {
@@ -124,7 +134,7 @@ test("a wizard with no health is out, then returns fresh", () => {
   const events = run(world, 0.1);
   expect(events.filter((event) => event.type === "wizardOut")).toHaveLength(1);
   expect(target.health).toBe(0);
-  const later = run(world, balance.wizard.returnAfter, {}, { cast: true, move: { x: 1, y: 0 } });
+  const later = run(world, balance.wizard.returnAfter, {}, { cast: "fireball", move: { x: 1, y: 0 } });
   expect(later.filter((event) => event.type === "wizardReturned")).toHaveLength(1);
   expect(target.health).toBe(maxHealth);
   expect(target.push).toEqual({ x: 0, y: 0 });
@@ -136,7 +146,7 @@ test("a wizard who is out cannot act or be hit", () => {
   world.wizards[1]!.health = 0.1;
   run(world, 0.1);
   world.wizards[1]!.position = { x: 0, y: 0 };
-  const events = run(world, 0.8, { cast: true, aim: { x: 3, y: 0 } }, { cast: true, move: { x: 1, y: 0 } });
+  const events = run(world, 0.8, { cast: "fireball", aim: { x: 3, y: 0 } }, { cast: "fireball", move: { x: 1, y: 0 } });
   expect(events.some((event) => event.type === "wizardHit")).toBe(false);
   expect(events.some((event) => event.type === "castStarted" && event.wizard === 2)).toBe(false);
   expect(world.wizards[1]!.position).toEqual({ x: 0, y: 0 });
@@ -146,7 +156,7 @@ test("the practice target walks back to its spot after a hit and never attacks",
   const world = duel({ x: -3, y: 0 }, { x: 1, y: 0 });
   const events: GameEvent[] = [];
   for (let i = 0; i < 4 * TICK_RATE; i++)
-    events.push(...advance(world, new Map([[1, { ...still, cast: i === 0 }], [2, practiceTarget(world, 2)]])));
+    events.push(...advance(world, new Map([[1, { ...still, cast: i === 0 ? "fireball" : null }], [2, practiceTarget(world, 2)]])));
   expect(world.wizards[1]!.health).toBeLessThan(maxHealth);
   expect(world.wizards[1]!.position.x).toBeCloseTo(1, 1);
   expect(events.some((event) => event.type === "castStarted" && event.wizard === 2)).toBe(false);
@@ -158,7 +168,7 @@ test("the practice target takes the full slide before walking back", () => {
     let most = 0;
     for (let i = 0; i < 3 * TICK_RATE; i++) {
       const second = practising ? practiceTarget(world, 2) : still;
-      advance(world, new Map([[1, { ...still, cast: i === 0 }], [2, second]]));
+      advance(world, new Map([[1, { ...still, cast: i === 0 ? "fireball" : null }], [2, second]]));
       most = Math.max(most, world.wizards[1]!.position.x);
     }
     return most;
@@ -169,7 +179,7 @@ test("the practice target takes the full slide before walking back", () => {
 test("a shot hits the head as drawn, but not the empty ground below the feet", () => {
   const hits = (offset: number) => {
     const world = duel({ x: -3, y: offset }, { x: 0, y: 0 });
-    const events = [...run(world, 1 / TICK_RATE, { cast: true, aim: { x: 5, y: offset } }), ...run(world, 2)];
+    const events = [...run(world, 1 / TICK_RATE, { cast: "fireball", aim: { x: 5, y: offset } }), ...run(world, 2)];
     return events.some((event) => event.type === "wizardHit");
   };
   // Up the screen is negative.

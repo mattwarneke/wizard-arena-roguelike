@@ -5,7 +5,7 @@ import { createRandom } from "../src/sim/random";
 import { advance, createWorld, duelResult, type Command, type Pillar, type World } from "../src/sim/world";
 import { playDuel } from "./arena-match";
 
-const still: Command = { move: { x: 0, y: 0 }, aim: { x: 0, y: 0 }, cast: false };
+const still: Command = { move: { x: 0, y: 0 }, aim: { x: 0, y: 0 }, cast: null };
 const makeBot = (level: Level, seed = 1) => new Bot(2, skills[level], createRandom(seed));
 const duel = (pillars: readonly Pillar[] = []): World => createWorld([{ x: -4, y: 0 }, { x: 4, y: 0 }], pillars, "duel");
 
@@ -26,15 +26,16 @@ test("a bot cannot react to a shot before its reaction time", () => {
   }
 });
 
-test("a bot holds fire while its rival hides behind a pillar", () => {
+test("a bot never wastes a fireball on a pillar, but lobs over it", () => {
   const world = duel([{ x: 0, y: 0, radius: 1 }]);
   const bot = makeBot("easy");
-  let shots = 0;
+  const casts = new Set<string>();
   for (let i = 0; i < 5 * TICK_RATE; i++) {
-    if (bot.decide(world).cast) shots++;
+    const { cast } = bot.decide(world);
+    if (cast) casts.add(cast);
     world.tick++;
   }
-  expect(shots).toBe(0);
+  expect([...casts]).toEqual(["lob"]);
 });
 
 test("a bot comes round a pillar to find someone hiding", () => {
@@ -43,7 +44,7 @@ test("a bot comes round a pillar to find someone hiding", () => {
   let shot = false;
   for (let i = 0; i < 6 * TICK_RATE && !shot; i++) {
     const command = bot.decide(world);
-    shot = command.cast;
+    shot = command.cast === "fireball";
     advance(world, new Map([[2, command]]));
   }
   expect(shot).toBe(true);
@@ -55,7 +56,7 @@ test("a bot does not wander into the fire on its own", () => {
       const world = duel(balance.arena.pillars);
       world.wizards[0]!.position = { x: -8.5, y: 0 };
       const bot = makeBot(level, seed);
-      for (let i = 0; i < 20 * TICK_RATE; i++) advance(world, new Map([[2, { ...bot.decide(world), cast: false }]]));
+      for (let i = 0; i < 20 * TICK_RATE; i++) advance(world, new Map([[2, { ...bot.decide(world), cast: null }]]));
       expect(world.wizards[1]!.health).toBe(balance.wizard.health);
     }
 });

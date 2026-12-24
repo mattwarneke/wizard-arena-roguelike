@@ -3,7 +3,7 @@ import { balance, TICK_RATE } from "../src/sim/config";
 import { practiceTarget } from "../src/sim/practice";
 import { advance, createWorld, type Command, type GameEvent, type Pillar, type Vector, type World } from "../src/sim/world";
 
-const still: Command = { move: { x: 0, y: 0 }, aim: { x: 6, y: 0 }, cast: false };
+const still: Command = { move: { x: 0, y: 0 }, aim: { x: 6, y: 0 }, cast: null };
 const rock: Pillar = { x: 0, y: 0, radius: 0.6 };
 const { body } = balance.wizard;
 const gap = (from: Vector, pillar: Pillar) => Math.hypot(from.x - pillar.x, from.y - pillar.y);
@@ -30,7 +30,7 @@ test("walking into a pillar's side slides around it", () => {
 
 test("a pillar blocks a fireball, so hiding behind one works", () => {
   const world = createWorld([{ x: -3, y: 0 }, { x: 1.2, y: 0 }], [rock]);
-  const events = [...run(world, 1 / TICK_RATE, { cast: true }), ...run(world, 2)];
+  const events = [...run(world, 1 / TICK_RATE, { cast: "fireball" }), ...run(world, 2)];
   expect(count(events, "fireballBlocked")).toBe(1);
   expect(count(events, "wizardHit")).toBe(0);
   expect(world.fireballs).toHaveLength(0);
@@ -39,7 +39,7 @@ test("a pillar blocks a fireball, so hiding behind one works", () => {
 test("a fireball cannot start on the far side of a pillar", () => {
   const thin: Pillar = { x: 0, y: 0, radius: 0.25 };
   const world = createWorld([{ x: -(thin.radius + body), y: 0 }, { x: 1.5, y: 0 }], [thin]);
-  const events = [...run(world, 1 / TICK_RATE, { cast: true }), ...run(world, 1)];
+  const events = [...run(world, 1 / TICK_RATE, { cast: "fireball" }), ...run(world, 1)];
   expect(count(events, "wizardHit")).toBe(0);
 });
 

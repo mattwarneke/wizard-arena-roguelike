@@ -8,7 +8,7 @@ An original game with its own spells, characters, arenas, art and audio, in the
 knockback-arena genre popularised by custom maps. The repo name is a
 working title.
 
-**Status:** early. Duel an easy, medium or hard bot with one spell.
+**Status:** early. Duel an easy, medium or hard bot with a fireball and a lob.
 
 ## Run it
 

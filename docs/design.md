@@ -76,9 +76,9 @@ declares one targeting type:
 | WASD | Move |
 | Mouse | Aim |
 | Left click | Basic shot |
-| Right click | Reflect |
+| Right click | Lob |
 | Space | Blink |
-| Q / E / R | Other spells |
+| Q / E / R / F | Spells won later, such as reflect and speed boost |
 
 An optional "hold to preview, release to cast" setting can come later. Keys are
 rebindable eventually, so code uses actions, never raw keys.
@@ -87,9 +87,13 @@ rebindable eventually, so code uses actions, never raw keys.
 - **DECIDED** Damaging magic has travel time and is mostly dodgeable. Big spells need
   setting up. Blink is the main dodge; walking works against ordinary shots at range.
 
+- **DECIDED** The dodge rule: when players are most of the arena apart, a person has time to
+  see an ordinary shot and sidestep it. A test checks this for the fireball.
+- **DECIDED** Faster spells come later, and pay for it with long cooldowns.
+
 Rules for every damaging spell (**PROPOSED**):
 - It either travels visibly or shows a warning on the ground first. No instant hits.
-- From half an arena away, walking sideways on reaction dodges it. Up close you need
+- Fireball today: about 0.6 seconds to react from 9 metres, 0.3 from 7, almost none from 5. Up close you need
   blink, reflect or good prediction.
 - Harder-hitting means slower, more obvious or more setup.
 - Tests check the first two rules against each spell's speed and size.
@@ -98,8 +102,9 @@ Rules for every damaging spell (**PROPOSED**):
 Pillars reward hiding, so something must reward coming out. Early bots proved it: two of them
 chased each other round one pillar forever. Matt's ideas: the arena shifts, things appear on
 the floor, or area attacks.
-1. **A lobbed spell first (recommended).** It flies over pillars, marks the ground, then lands.
-   See Falling Ember. It gives players the answer, instead of the arena doing it for them.
+1. **A lobbed spell. Built, and Matt likes it.** It flies over pillars, marks the ground, bursts
+   outward, then leaves the ground burning (Matt's idea). The blast spares its thrower; the
+   fire burns everyone.
 2. **Pillars that crumble** after a few hits, so no hiding place lasts.
 3. **A shifting arena:** pillars sink and rise elsewhere, always with a warning.
 4. **Hazards on the floor** that make standing still a bad idea.
@@ -117,7 +122,8 @@ the floor, or area attacks.
 - Repeating one spell adds nothing; the chain grows only with a **different** spell. That
   rewards inventive plays over holding the button.
 - The victim can always steer, blink or reflect, so no chain is guaranteed.
-- Needs a second spell first.
+- **DECIDED** The feel to protect: hit someone, then lob where they will land.
+- Now possible: fireball and lob are the first pair.
 
 ## Spells (PROPOSED)
 Everyone starts with Fireball and Blink, and adds spells between rounds. Mages share one
@@ -134,7 +140,7 @@ spell pool; the starting mage only changes their first extra spell.
 | **Frost Patch** | Ice on the ground; everyone slides further on it | Lay it before a knockback, or skate home on it | Blue drop, made in code |
 | **Drift Orb** | Slow orb that barely hurts until any spell hits it, then it shoots off | Bank shots | Orbs |
 | **Flame Wall** | Fire grows out in a line; shots passing through get stronger | Shoot through your own wall | Flame walls |
-| **Falling Ember** | Marks the ground, lands after a pause | Knock someone into the mark | Falling flame |
+| **Falling Ember** (built as the lob) | Marks the ground, bursts after a pause, leaves fire | Knock someone into the mark | Fireball, in an arc |
 | **Boulder** | Raises a rock that blocks shots and can be knocked about | Cover, then a weapon | Stone |
 | **Return Rune** | Place a rune; press again soon to be pulled back to it | Get launched, then snap back | Rune circle |
 
