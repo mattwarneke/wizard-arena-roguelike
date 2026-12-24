@@ -21,8 +21,6 @@ export class Actor {
   readonly trail = this.streak.container;
   colour: Colour = "red";
   private readonly aimMark = smooth();
-  /** Under the player's feet: the outer ring is the lob, the inner white one the dodge. */
-  private readonly rings = smooth();
   private readonly shadow = smooth().ellipse(0, 0, 34, 13).fill({ color: 0x000000, alpha: 0.35 });
   private readonly charge = new Container();
   private readonly chargeLight = smooth();
@@ -39,9 +37,9 @@ export class Actor {
     this.view.container.scale.set(1.25 / 100);
     this.health = new HealthBar(isPlayer ? 0x6fd36a : 0xe8604a);
     this.health.container.y = -1.85;
-    this.aimMark.visible = this.rings.visible = isPlayer;
+    this.aimMark.visible = isPlayer;
     this.charge.addChild(this.chargeLight);
-    this.floor.addChild(this.rings, this.aimMark, this.shadow);
+    this.floor.addChild(this.aimMark, this.shadow);
     this.body.addChild(this.view.container);
     this.above.addChild(this.charge, this.health.container);
     this.setColour(colour);
@@ -111,11 +109,6 @@ export class Actor {
     this.shadow.alpha = fade;
     this.health.container.visible = !out;
     this.health.update(wizard.health / balance.wizard.health, elapsed);
-    const charged = (readyAt: number, cooldown: number) =>
-      1 - Math.max(readyAt - tick - blend, 0) / (cooldown * TICK_RATE);
-    this.rings.clear();
-    this.drawRing(52, glow[this.colour], charged(wizard.readyAt.lob, balance.lob.cooldown));
-    this.drawRing(41, 0xffffff, charged(wizard.dodgeReadyAt, balance.dodge.cooldown));
     this.aimMark.rotation = Math.atan2(wizard.aim.y, wizard.aim.x);
 
     const charging = wizard.casting !== null && !wizard.casting.released;
@@ -124,16 +117,5 @@ export class Actor {
       this.charge.position.set(direction.x * startDistance, direction.y * startDistance - handHeight);
       this.charge.scale.set((0.3 + (0.9 * age) / windUp) * balance.fireball.size * 5);
     }
-  }
-
-  /** Fills clockwise, then brightens when `share` reaches 1. */
-  private drawRing(radius: number, colour: number, share: number): void {
-    const ready = share >= 1;
-    if (!ready) this.rings.circle(0, 0, radius).stroke({ color: 0x0b1512, width: 6, alpha: 0.4 });
-    const end = -Math.PI / 2 + Math.min(share, 0.9999) * Math.PI * 2;
-    this.rings
-      .moveTo(0, -radius)
-      .arc(0, 0, radius, -Math.PI / 2, end)
-      .stroke({ color: colour, width: ready ? 6 : 4, alpha: ready ? 0.9 : 0.5 });
   }
 }

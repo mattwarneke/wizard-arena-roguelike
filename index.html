@@ -7,7 +7,20 @@
     <style>
       html, body { margin: 0; height: 100%; overflow: hidden; background: #14201c; }
       canvas { display: block; cursor: crosshair; }
-      #help { position: fixed; left: 16px; bottom: 14px; margin: 0; color: #dfe9e2; font: 14px/1.5 system-ui, sans-serif; pointer-events: none; }
+      #help { margin: 12px 0 0; padding: 0; list-style: none; color: #dfe9e2; font-size: 13px; text-align: left; }
+      #menu.central #help { display: none; }
+      #spells { position: fixed; left: 50%; bottom: 6px; transform: translateX(-50%); display: flex; gap: 8px; padding: 7px; border-radius: 12px; background: #0e1714e6; border: 1px solid #3a4c44; pointer-events: none; user-select: none; }
+      #spells.out { opacity: 0.45; }
+      .spell { position: relative; width: 56px; height: 56px; border-radius: 8px; background: #22332b; box-shadow: inset 0 0 0 2px var(--glow); overflow: hidden; animation: ready 0.35s ease-out; }
+      .spell.cooling { box-shadow: inset 0 0 0 2px #3a4c44; animation: none; }
+      .spell .icon { position: absolute; left: 11px; top: 5px; width: 36px; height: 36px; }
+      .spell.cooling .icon { opacity: 0.55; }
+      .spell .shade { position: absolute; inset: 0; background: conic-gradient(transparent calc(360deg - var(--left, 0deg)), #060b09c4 0); }
+      .spell b { position: absolute; inset: 0 0 12px; display: grid; place-items: center; color: #fff; font: 700 25px/1 system-ui, sans-serif; text-shadow: 0 0 4px #000, 0 1px 3px #000; }
+      .spell .key { position: absolute; left: 0; right: 0; bottom: 3px; display: flex; justify-content: center; color: #fff; font: 600 11px/13px system-ui, sans-serif; }
+      .spell .key svg { height: 13px; }
+      @keyframes ready { from { background: #fff6dc; transform: scale(1.12); } }
+      @media (prefers-reduced-motion: reduce) { .spell { animation: none; } }
       #menu { position: fixed; left: 16px; top: 16px; padding: 14px 16px; border-radius: 12px; background: #0e1714e6; border: 1px solid #3a4c44; color: #f3efe2; font: 15px/1.4 system-ui, sans-serif; text-align: center; }
       #menu[hidden] { display: none; }
       #menu.central { left: 50%; top: 42%; transform: translate(-50%, -50%); padding: 22px 28px; }
@@ -27,8 +40,13 @@
       <h1></h1>
       <div id="levels" role="group" aria-label="Rival"></div>
       <button id="go" type="button"></button>
+      <ul id="help">
+        <li>WASD to move, mouse to aim</li>
+        <li>Enter: go, Esc: practise</li>
+        <li>1 to 4: colour</li>
+      </ul>
     </section>
-    <p id="help">WASD to move, mouse to aim, left click for fireball, right click to lob over pillars, Space to dodge. Enter to go, Esc to practise, 1 to 4 for colour.</p>
+    <div id="spells" role="group" aria-label="Spells"></div>
     <script type="module" src="/src/client/main.ts"></script>
   </body>
 </html>

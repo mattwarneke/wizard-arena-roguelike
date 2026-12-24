@@ -12,7 +12,7 @@ Each step should be playable before the next begins.
 - [ ] **2.5 Flushing out, built and waiting for Matt's playtest:** the lob, with burning ground.
 - [ ] **2.7 Dodge, built and waiting for Matt's playtest:** a short dash on Space.
 - [ ] **3. Match:** best of 3, shrinking arena, several bots.
-- [ ] **4. Spells and hotkeys:** fast shots with long cooldowns, blink, knockback burst, reflect, speed boost, cooldown display. Then try combos.
+- [ ] **4. Spells and hotkeys:** fast shots with long cooldowns, blink, knockback burst, reflect, speed boost. The spell bar is built. Then try combos.
 - [ ] **5. Smarter bots:** spells, combos and reading the player. Easy, Medium and Hard already exist.
 - [ ] **6. Choices:** pick and improve spells between rounds.
 - [ ] **6.5 Run test:** three duels in a row with a trick after each. Do you want a fourth?

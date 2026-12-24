@@ -13,6 +13,7 @@ import { Input } from "./input";
 import { LobView } from "./lob-view";
 import { Menu } from "./menu";
 import { drawPillar } from "./pillar";
+import { SpellBar } from "./spell-bar";
 import { between, glow, handHeight, smooth } from "./shapes";
 
 const playerId = 1;
@@ -27,6 +28,7 @@ export class Stage {
   private rival!: () => Command;
   private readonly input: Input;
   private readonly menu: Menu;
+  private readonly spells = new SpellBar();
   private readonly arena = new Container();
   /** Everything that shakes. Aiming reads the still container around it. */
   private readonly scene = new Container();
@@ -117,6 +119,7 @@ export class Stage {
   private chooseColour(colour: Colour): void {
     this.colour = colour;
     this.actors.get(playerId)!.setColour(colour);
+    this.spells.setColour(colour);
     this.actors.get(rivalId)!.setColour(colour === "blue" ? "red" : "blue");
   }
 
@@ -138,6 +141,7 @@ export class Stage {
     }
     this.watchForResult(elapsed);
     this.draw(this.behind * TICK_RATE, elapsed);
+    this.spells.update(this.actors.get(playerId)!.wizard, this.world.tick);
   }
 
   private readPlayer(): Command {
@@ -290,7 +294,8 @@ export class Stage {
   }
 
   private fit(): void {
-    const { width, height } = this.app.screen;
+    const { width } = this.app.screen;
+    const height = this.app.screen.height - this.spells.height;
     // Extra room at the top keeps a hat and health bar in view at the far edge.
     const across = 2 * balance.arena.radius + 1.3;
     const headroom = 1.3;

@@ -83,6 +83,13 @@ declares one targeting type:
 An optional "hold to preview, release to cast" setting can come later. Keys are
 rebindable eventually, so code uses actions, never raw keys.
 
+## Spell bar
+- **DECIDED** Spells, hotkeys and cooldowns sit in a bar at the bottom centre, not in rings at
+  the player's feet.
+- Built: lit means ready. A used spell darkens, sweeps round like a clock and counts down the
+  seconds, then flashes when it is back. Spells won later join the same row.
+- The arena shrinks a little to leave room, so the bar never covers the fight.
+
 ## Dodging
 - **DECIDED** Space is a short dodge with a cooldown, so wasting one can be punished.
 - Built: a 2.6 metre dash the way you walk (toward the cursor if standing still), ready again
