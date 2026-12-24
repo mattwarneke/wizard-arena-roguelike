@@ -9,6 +9,10 @@ export interface WizardLook {
   facing: 1 | -1;
   /** 0 to 1 through the cast, or null when not casting. */
   cast: number | null;
+  /** Sliding from a hit. */
+  tumbling: boolean;
+  /** Seconds since being beaten, or null while still in. */
+  outFor: number | null;
 }
 export interface WizardView {
   readonly container: Container;
@@ -44,8 +48,14 @@ export class PaintedWizard implements WizardView {
   }
 
   update(look: WizardLook): void {
-    const moving = look.speed > 0.4;
-    const base = this.clip(moving ? "run" : "idle");
+    // The painted people face left.
+    this.container.scale.x = -look.facing * Math.abs(this.container.scale.x);
+    if (look.outFor !== null) {
+      const { duration } = this.clip("die");
+      return this.showClip("die", Math.min(look.outFor, duration * 0.999));
+    }
+    const moving = look.tumbling || look.speed > 0.4;
+    const base = this.clip(look.tumbling ? "fall" : moving ? "run" : "idle");
     const baseTime = clipTime(base, look.seconds);
     const cast = this.clip(castClip);
     const { gather, thrust, settle } = castMoments;
@@ -59,8 +69,6 @@ export class PaintedWizard implements WizardView {
         ? { clip: cast, time: moment * cast.duration }
         : { clip: base, time: baseTime },
     );
-    // The painted people face left.
-    this.container.scale.x = -look.facing * Math.abs(this.container.scale.x);
   }
 
   /** Shows one clip exactly, for the pose sheet. */
@@ -128,5 +136,7 @@ export class PlaceholderWizard implements WizardView {
     const reach = look.cast === null ? 0 : Math.sin(look.cast * Math.PI);
     this.hand.position.set(24 + reach * 20, -38 - bounce - reach * 18);
     this.container.scale.x = look.facing * Math.abs(this.container.scale.x);
+    this.shape.rotation = look.outFor === null ? 0 : -Math.min(look.outFor * 5, 1.5);
+    this.hand.visible = look.outFor === null;
   }
 }

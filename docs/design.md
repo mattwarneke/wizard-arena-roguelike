@@ -38,13 +38,15 @@ What that means for spells (**PROPOSED**):
 ## Scaling (PROPOSED)
 - Hits deal damage and knockback. The more damage taken this round, the further you fly.
   A fresh wizard survives a clean hit near the centre; a worn-down one may not.
+- Burning counts as damage taken, so time in the fire also makes the next hit send you further.
 - Growth has a cap, so one spell cannot cross the whole arena.
 - Knockback fades through friction. Players keep partial steering while sliding, so
   recovery is a skill.
+- A new hit replaces the current slide instead of adding to it.
 - Damage and knockback bonus reset every round.
 - Both sides get upgrade choices each round; the loser gets slightly more choice, not
   more raw power.
-- **OPEN** Burn speed. It should leave time for one real recovery attempt, not a stroll.
+- **OPEN** Burn speed. First guess: a full health bar lasts just under 7 seconds. It should leave time for one real recovery attempt, not a stroll.
 
 ## Controls (PROPOSED)
 WASD moves and the mouse aims, independently. Click-to-move is dropped: one cursor would

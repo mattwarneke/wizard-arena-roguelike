@@ -13,6 +13,8 @@ bots ────────┘
   accidental DOM use fails the type-check.
 - `src/client/`: PixiJS rendering, input, camera, sound and menus. Reads sim state and
   never changes it directly. Draws between ticks for smoothness.
+  `stage.ts` runs the loop, `actor.ts` draws one wizard, `ground.ts` draws the arena.
+- `src/sim/practice.ts`: the practice target. It sends commands like any player or bot.
 - `tests/`: run the sim without a browser, including bot-versus-bot matches for balance.
 
 Planned conventions: 60 ticks per second; units in metres and seconds; flat 2D positions

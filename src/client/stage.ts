@@ -1,130 +1,137 @@
-import { AnimatedSprite, Container, Graphics, Sprite, type Application } from "pixi.js";
+import { AnimatedSprite, Container, type Application } from "pixi.js";
 import { balance, TICK_RATE } from "../sim/config";
+import { practiceTarget } from "../sim/practice";
 import { advance, createWorld, type Fireball, type GameEvent, type Vector } from "../sim/world";
+import { Actor } from "./actor";
 import { colours, type Art, type Colour } from "./art";
+import { Ground } from "./ground";
 import { Input } from "./input";
-import { PaintedWizard, PlaceholderWizard, type WizardView } from "./wizard-view";
+import { between, glow, handHeight, smooth } from "./shapes";
 
-/** Hand height in metres: magic is drawn this far above the ground it really travels over. */
-const handHeight = 0.55;
-const glow: Record<Colour, number> = { red: 0xff8a2a, blue: 0x5fd8ff, green: 0x8cf26a, pink: 0xff7ad8 };
+const playerId = 1;
+const targetId = 2;
 
-/** Shapes drawn in centimetres: curves turn blocky when drawn in whole metres. */
-const smooth = () => new Graphics({ scale: 0.01 });
-
-/** Draws the world and feeds it the player's commands. Never changes the world directly. */
+/** Draws the world and feeds it commands. Never changes the world directly. */
 export class Stage {
-  private readonly world = createWorld();
+  private readonly world = createWorld([
+    { x: -2.5, y: 0 },
+    { x: 1.5, y: 0 },
+  ]);
   private readonly input: Input;
   private readonly arena = new Container();
+  /** Everything that shakes. Aiming reads the still container around it. */
+  private readonly scene = new Container();
   private readonly magic = new Container();
-  private readonly shadow = smooth().ellipse(0, 0, 34, 13).fill({ color: 0x000000, alpha: 0.35 });
-  private readonly aimMark = smooth();
-  private readonly charge = new Container();
-  private readonly chargeLight = smooth();
-  private readonly view: WizardView;
+  private readonly ground: Ground;
+  private readonly actors: Map<number, Actor>;
   private readonly balls = new Map<number, { view: Container; previous: Vector }>();
-  private previous: Vector = { x: 0, y: 0 };
-  private colour: Colour = "red";
-  private facing: 1 | -1 = 1;
   private behind = 0;
   private seconds = 0;
+  /** Seconds left of the brief stop that gives a hit its weight. */
+  private pause = 0;
+  private shake = 0;
 
   constructor(private readonly app: Application, private readonly art: Art | null) {
-    this.view = art ? new PaintedWizard(art) : new PlaceholderWizard();
-    this.view.container.scale.set(1.25 / 100);
-    this.arena.addChild(this.ground(), this.aimMark, this.shadow, this.view.container, this.charge, this.magic);
-    this.charge.addChild(this.chargeLight);
+    this.ground = new Ground(art);
+    this.actors = new Map(
+      this.world.wizards.map((wizard) => [
+        wizard.id,
+        new Actor(wizard, art, wizard.id === playerId ? "red" : "blue", wizard.id === playerId),
+      ]),
+    );
+    const layer = (name: "floor" | "body" | "above") => {
+      const children = [...this.actors.values()].map((actor) => actor[name]);
+      return new Container({ children, sortableChildren: name === "body" });
+    };
+    this.scene.addChild(this.ground.container, layer("floor"), layer("body"), this.magic, layer("above"));
+    this.arena.addChild(this.scene);
     app.stage.addChild(this.arena);
     this.input = new Input(app.canvas, (code) => {
       const choice = colours[Number(code.replace("Digit", "")) - 1];
-      if (choice) this.setColour(choice);
+      if (choice) this.chooseColour(choice);
     });
-    this.setColour("red");
     app.ticker.add((ticker) => this.frame(Math.min(ticker.deltaMS / 1000, 0.1)));
   }
 
-  private setColour(colour: Colour): void {
-    this.colour = colour;
-    this.view.setColour(colour);
-    this.aimMark.clear().poly([78, 0, 60, -11, 60, 11]).fill({ color: glow[colour], alpha: 0.9 });
-    this.chargeLight.clear();
-    for (let ring = 4; ring > 0; ring--)
-      this.chargeLight.circle(0, 0, ring * 7).fill({ color: ring === 1 ? 0xffffff : glow[colour], alpha: 0.3 });
+  /** The target always wears a different colour from the player. */
+  private chooseColour(colour: Colour): void {
+    this.actors.get(playerId)!.setColour(colour);
+    this.actors.get(targetId)!.setColour(colour === "blue" ? "red" : "blue");
   }
 
   private frame(elapsed: number): void {
     this.fit();
-    this.behind += elapsed;
     this.seconds += elapsed;
-    const wizard = this.world.wizards[0]!;
+    const stopped = Math.min(this.pause, elapsed);
+    this.pause -= stopped;
+    this.behind += elapsed - stopped;
     while (this.behind >= 1 / TICK_RATE) {
       this.behind -= 1 / TICK_RATE;
-      this.previous = { ...wizard.position };
+      for (const actor of this.actors.values()) actor.remember();
       for (const ball of this.world.fireballs) this.balls.get(ball.id)!.previous = { ...ball.position };
-      const command = this.input.read((screen) => this.toArena(screen));
-      for (const event of advance(this.world, new Map([[wizard.id, command]]))) this.react(event);
+      const commands = new Map([
+        [playerId, this.input.read((screen) => this.toArena(screen))],
+        [targetId, practiceTarget(this.world, targetId)],
+      ]);
+      for (const event of advance(this.world, commands)) this.react(event);
     }
-    this.draw(this.behind * TICK_RATE);
+    this.draw(this.behind * TICK_RATE, elapsed);
   }
 
   private react(event: GameEvent): void {
-    if (event.type === "fireballReleased") {
-      const ball = this.world.fireballs.find((each) => each.id === event.fireball)!;
-      const view = this.fireball(ball);
-      this.balls.set(ball.id, { view, previous: { ...ball.position } });
-      this.magic.addChild(view);
-    } else if (event.type === "fireballFaded") {
-      this.balls.get(event.fireball)?.view.destroy({ children: true });
-      this.balls.delete(event.fireball);
-      this.burst(event.position);
+    switch (event.type) {
+      case "fireballReleased": {
+        const ball = this.world.fireballs.find((each) => each.id === event.fireball);
+        if (!ball) return;
+        const view = this.fireball(ball);
+        this.balls.set(ball.id, { view, previous: { ...ball.position } });
+        this.magic.addChild(view);
+        return;
+      }
+      case "fireballFaded":
+        return this.removeBall(event.fireball, event.owner, event.position, 1);
+      case "wizardHit": {
+        const strength = event.launch / balance.knockback.most;
+        this.removeBall(event.fireball, event.by, event.position, 1.1 + strength);
+        this.actors.get(event.wizard)!.struck();
+        this.pause = 0.03 + strength * 0.06;
+        this.shake = Math.max(this.shake, strength * 0.2);
+        return;
+      }
+      case "wizardOut":
+        this.shake = 0.2;
+        return;
+      case "wizardReturned":
+        return this.actors.get(event.wizard)!.returned();
     }
   }
 
-  private draw(blend: number): void {
-    const between = (from: Vector, to: Vector) => ({
-      x: from.x + (to.x - from.x) * blend,
-      y: from.y + (to.y - from.y) * blend,
-    });
-    const wizard = this.world.wizards[0]!;
-    const at = between(this.previous, wizard.position);
-    const direction = wizard.casting?.direction ?? wizard.aim;
-    if (Math.abs(direction.x) > 0.08) this.facing = direction.x > 0 ? 1 : -1;
+  private removeBall(id: number, owner: number, at: Vector, size: number): void {
+    this.balls.get(id)?.view.destroy({ children: true });
+    this.balls.delete(id);
+    this.burst(at, this.actors.get(owner)!.colour, size);
+  }
 
-    const { windUp, recovery } = balance.fireball;
-    const age = wizard.casting ? (this.world.tick - wizard.casting.startedAt + blend) / TICK_RATE : 0;
-    this.view.container.position.copyFrom(at);
-    this.shadow.position.copyFrom(at);
-    this.view.update({
-      seconds: this.seconds,
-      speed: Math.hypot(wizard.velocity.x, wizard.velocity.y),
-      facing: this.facing,
-      cast: wizard.casting ? Math.min(age / (windUp + recovery), 1) : null,
-    });
-    this.aimMark.position.copyFrom(at);
-    this.aimMark.rotation = Math.atan2(wizard.aim.y, wizard.aim.x);
-
-    const charging = wizard.casting !== null && !wizard.casting.released;
-    this.charge.visible = charging;
-    if (charging) {
-      const { startDistance } = balance.fireball;
-      this.charge.position.set(at.x + direction.x * startDistance, at.y + direction.y * startDistance - handHeight);
-      this.charge.scale.set(0.3 + (0.9 * age) / windUp);
-    }
+  private draw(blend: number, elapsed: number): void {
+    this.ground.update(this.seconds);
+    for (const actor of this.actors.values()) actor.draw(this.world.tick, blend, this.seconds, elapsed);
     for (const ball of this.world.fireballs) {
       const { view, previous } = this.balls.get(ball.id)!;
-      const place = between(previous, ball.position);
+      const place = between(previous, ball.position, blend);
       view.position.set(place.x, place.y - handHeight);
     }
+    this.shake *= Math.exp(-elapsed * 12);
+    this.scene.position.set((Math.random() - 0.5) * 2 * this.shake, (Math.random() - 0.5) * 2 * this.shake);
   }
 
   private fireball(ball: Fireball): Container {
+    const { colour } = this.actors.get(ball.owner)!;
     const view = new Container();
     const light = smooth();
-    for (let ring = 6; ring > 0; ring--) light.circle(0, 0, ring * 9).fill({ color: glow[this.colour], alpha: 0.07 });
+    for (let ring = 6; ring > 0; ring--) light.circle(0, 0, ring * 9).fill({ color: glow[colour], alpha: 0.07 });
     view.addChild(light);
     if (this.art) {
-      const flame = new AnimatedSprite(this.art.fireball[this.colour]);
+      const flame = new AnimatedSprite(this.art.fireball[colour]);
       // The painted flame flies to the left, with its centre near the front.
       flame.anchor.set(0.25, 0.5);
       flame.scale.set(0.9 / 202);
@@ -133,18 +140,18 @@ export class Stage {
       view.addChild(flame);
     } else {
       view.addChild(
-        smooth().poly([0, -14, 60, 0, 0, 14]).fill({ color: glow[this.colour], alpha: 0.6 }).circle(0, 0, 16).fill(glow[this.colour]),
+        smooth().poly([0, -14, 60, 0, 0, 14]).fill({ color: glow[colour], alpha: 0.6 }).circle(0, 0, 16).fill(glow[colour]),
       );
     }
     view.rotation = Math.atan2(ball.direction.y, ball.direction.x) + Math.PI;
     return view;
   }
 
-  private burst(at: Vector): void {
+  private burst(at: Vector, colour: Colour, size: number): void {
     if (!this.art) return;
-    const burst = new AnimatedSprite(this.art.burst[this.colour]);
+    const burst = new AnimatedSprite(this.art.burst[colour]);
     burst.anchor.set(0.5);
-    burst.scale.set(1.1 / 587);
+    burst.scale.set((1.1 * size) / 587);
     burst.position.set(at.x, at.y - handHeight);
     burst.animationSpeed = 0.5;
     burst.loop = false;
@@ -153,35 +160,14 @@ export class Stage {
     this.magic.addChild(burst);
   }
 
-  private ground(): Container {
-    const ground = new Container();
-    const edge = balance.arena.radius + 0.5;
-    if (this.art) {
-      for (let x = -edge; x < edge; x++)
-        for (let y = -edge; y < edge; y++) {
-          const tile = new Sprite(this.art.grass);
-          tile.anchor.set(0.5);
-          tile.position.set(x + 0.5, y + 0.5);
-          tile.setSize(1.01);
-          // Turning tiles hides the repeat. Dull ground lets the magic glow.
-          tile.rotation = ((Math.abs(x * 7 + y * 13 + x * y * 5) % 4) * Math.PI) / 2;
-          tile.tint = 0xa8828c;
-          ground.addChild(tile);
-        }
-      const shape = smooth().circle(0, 0, edge * 100).fill(0xffffff);
-      ground.addChild(shape);
-      ground.mask = shape;
-    } else {
-      ground.addChild(smooth().circle(0, 0, edge * 100).fill(0x2f5a46));
-    }
-    const rim = smooth().circle(0, 0, edge * 100).stroke({ color: 0x0b1512, width: 14 });
-    return new Container({ children: [ground, rim] });
-  }
-
   private fit(): void {
     const { width, height } = this.app.screen;
-    this.arena.scale.set(Math.min(width, height) / (2 * balance.arena.radius + 1.8));
-    this.arena.position.set(width / 2, height / 2);
+    // Extra room at the top keeps a hat and health bar in view at the far edge.
+    const across = 2 * balance.arena.radius + 1.3;
+    const headroom = 1.3;
+    const scale = Math.min(width / across, height / (across + headroom));
+    this.arena.scale.set(scale);
+    this.arena.position.set(width / 2, height / 2 + (headroom / 2) * scale);
   }
 
   private toArena(screen: Vector): Vector {

@@ -13,8 +13,16 @@ export interface Command {
 }
 export interface Wizard {
   id: number;
+  /** Where it starts, and returns to after being beaten. */
+  home: Vector;
   position: Vector;
+  /** Walking. Kept apart from `push` so steering never erases a hit. */
   velocity: Vector;
+  /** Sliding from knockback. */
+  push: Vector;
+  health: number;
+  /** The tick it returns on, or null while it is fighting. */
+  returnsAt: number | null;
   aim: Vector;
   /** Set from the button press until recovery ends. */
   casting: { startedAt: number; direction: Vector; released: boolean } | null;
@@ -30,7 +38,10 @@ export interface Fireball {
 export type GameEvent =
   | { type: "castStarted"; wizard: number }
   | { type: "fireballReleased"; fireball: number }
-  | { type: "fireballFaded"; fireball: number; owner: number; position: Vector };
+  | { type: "fireballFaded"; fireball: number; owner: number; position: Vector }
+  | { type: "wizardHit"; wizard: number; by: number; fireball: number; position: Vector; launch: number }
+  | { type: "wizardOut"; wizard: number }
+  | { type: "wizardReturned"; wizard: number };
 
 export interface World {
   tick: number;
@@ -42,20 +53,23 @@ export interface World {
 const step = 1 / TICK_RATE;
 const ticks = (seconds: number) => Math.round(seconds * TICK_RATE);
 
-export function createWorld(): World {
+/** One wizard per starting spot, with ids counting up from 1. */
+export function createWorld(homes: readonly Vector[] = [{ x: 0, y: 0 }]): World {
   return {
     tick: 0,
-    nextId: 2,
-    wizards: [
-      {
-        id: 1,
-        position: { x: 0, y: 0 },
-        velocity: { x: 0, y: 0 },
-        aim: { x: 1, y: 0 },
-        casting: null,
-        readyAt: 0,
-      },
-    ],
+    nextId: homes.length + 1,
+    wizards: homes.map((home, index) => ({
+      id: index + 1,
+      home: { ...home },
+      position: { ...home },
+      velocity: { x: 0, y: 0 },
+      push: { x: 0, y: 0 },
+      health: balance.wizard.health,
+      returnsAt: null,
+      aim: { x: 1, y: 0 },
+      casting: null,
+      readyAt: 0,
+    })),
     fireballs: [],
   };
 }
@@ -66,12 +80,21 @@ export function advance(world: World, commands: ReadonlyMap<number, Command>): G
   world.tick++;
   for (const fireball of world.fireballs) moveFireball(fireball);
   for (const wizard of world.wizards) {
+    if (wizard.returnsAt !== null) {
+      if (world.tick >= wizard.returnsAt) comeBack(wizard, events);
+      continue;
+    }
     const command = commands.get(wizard.id);
     if (command) aim(wizard, command.aim);
     move(wizard, command?.move ?? { x: 0, y: 0 });
     cast(world, wizard, command?.cast ?? false, events);
   }
   world.fireballs = world.fireballs.filter((fireball) => {
+    const struck = findStruck(world, fireball);
+    if (struck) {
+      hit(struck, fireball, events);
+      return false;
+    }
     if (fireball.travelled < balance.fireball.range) return true;
     events.push({
       type: "fireballFaded",
@@ -81,6 +104,7 @@ export function advance(world: World, commands: ReadonlyMap<number, Command>): G
     });
     return false;
   });
+  for (const wizard of world.wizards) burn(world, wizard, events);
   return events;
 }
 
@@ -93,7 +117,11 @@ function aim(wizard: Wizard, target: Vector): void {
 function move(wizard: Wizard, wanted: Vector): void {
   const { speed, acceleration, castingSpeed } = balance.wizard;
   const size = Math.max(Math.hypot(wanted.x, wanted.y), 1);
-  const top = wizard.casting ? speed * castingSpeed : speed;
+  const sliding = Math.hypot(wizard.push.x, wizard.push.y);
+  // The harder the slide, the less walking helps, but it always helps a little.
+  const { least, friction, steering } = balance.knockback;
+  const control = 1 - (1 - steering) * Math.min(sliding / least, 1);
+  const top = speed * control * (wizard.casting ? castingSpeed : 1);
   const change = {
     x: (wanted.x / size) * top - wizard.velocity.x,
     y: (wanted.y / size) * top - wizard.velocity.y,
@@ -102,8 +130,11 @@ function move(wizard: Wizard, wanted: Vector): void {
   const share = needed === 0 ? 0 : Math.min((acceleration * step) / needed, 1);
   wizard.velocity.x += change.x * share;
   wizard.velocity.y += change.y * share;
-  wizard.position.x += wizard.velocity.x * step;
-  wizard.position.y += wizard.velocity.y * step;
+  wizard.position.x += (wizard.velocity.x + wizard.push.x) * step;
+  wizard.position.y += (wizard.velocity.y + wizard.push.y) * step;
+  const kept = sliding < 0.15 ? 0 : Math.exp(-friction * step);
+  wizard.push.x *= kept;
+  wizard.push.y *= kept;
 
   const fromCentre = Math.hypot(wizard.position.x, wizard.position.y);
   if (fromCentre > balance.arena.radius) {
@@ -146,4 +177,57 @@ function moveFireball(fireball: Fireball): void {
   fireball.position.x += fireball.direction.x * distance;
   fireball.position.y += fireball.direction.y * distance;
   fireball.travelled += distance;
+}
+
+/** The nearest rival this fireball is touching. */
+function findStruck(world: World, fireball: Fireball): Wizard | undefined {
+  let nearest: Wizard | undefined;
+  let reach = balance.wizard.size + balance.fireball.size;
+  for (const wizard of world.wizards) {
+    if (wizard.id === fireball.owner || wizard.returnsAt !== null) continue;
+    const distance = Math.hypot(wizard.position.x - fireball.position.x, wizard.position.y - fireball.position.y);
+    if (distance >= reach) continue;
+    reach = distance;
+    nearest = wizard;
+  }
+  return nearest;
+}
+
+function hit(wizard: Wizard, fireball: Fireball, events: GameEvent[]): void {
+  wizard.health = Math.max(wizard.health - balance.fireball.damage, 0);
+  const { least, most } = balance.knockback;
+  const launch = least + (most - least) * (1 - wizard.health / balance.wizard.health);
+  // A new hit replaces the old slide, so quick hits cannot add up past the limit.
+  wizard.push = { x: fireball.direction.x * launch, y: fireball.direction.y * launch };
+  events.push({
+    type: "wizardHit",
+    wizard: wizard.id,
+    by: fireball.owner,
+    fireball: fireball.id,
+    position: { ...fireball.position },
+    launch,
+  });
+}
+
+/** Burns anyone off the safe ground, then retires anyone with no health left. */
+function burn(world: World, wizard: Wizard, events: GameEvent[]): void {
+  if (wizard.returnsAt !== null) return;
+  if (isBurning(wizard)) wizard.health = Math.max(wizard.health - balance.arena.burn * step, 0);
+  if (wizard.health > 0) return;
+  wizard.casting = null;
+  wizard.returnsAt = world.tick + ticks(balance.wizard.returnAfter);
+  events.push({ type: "wizardOut", wizard: wizard.id });
+}
+
+export function isBurning(wizard: Wizard): boolean {
+  return wizard.returnsAt === null && Math.hypot(wizard.position.x, wizard.position.y) > balance.arena.safeRadius;
+}
+
+function comeBack(wizard: Wizard, events: GameEvent[]): void {
+  wizard.returnsAt = null;
+  wizard.health = balance.wizard.health;
+  wizard.position = { ...wizard.home };
+  wizard.velocity = { x: 0, y: 0 };
+  wizard.push = { x: 0, y: 0 };
+  events.push({ type: "wizardReturned", wizard: wizard.id });
 }
