@@ -5,7 +5,7 @@ import { createRandom } from "../src/sim/random";
 import { advance, createWorld, duelResult, type Command, type Pillar, type World } from "../src/sim/world";
 import { playDuel } from "./arena-match";
 
-const still: Command = { move: { x: 0, y: 0 }, aim: { x: 0, y: 0 }, cast: null };
+const still: Command = { move: { x: 0, y: 0 }, aim: { x: 0, y: 0 }, cast: null, dodge: false };
 const makeBot = (level: Level, seed = 1) => new Bot(2, skills[level], createRandom(seed));
 const duel = (pillars: readonly Pillar[] = []): World => createWorld([{ x: -4, y: 0 }, { x: 4, y: 0 }], pillars, "duel");
 

@@ -3,6 +3,7 @@ import { balance, TICK_RATE } from "../sim/config";
 import type { Vector, Wizard } from "../sim/world";
 import type { Art, Colour } from "./art";
 import { HealthBar } from "./health-bar";
+import { Streak } from "./streak";
 import { between, glow, handHeight, smooth } from "./shapes";
 import { PaintedWizard, PlaceholderWizard, type WizardView } from "./wizard-view";
 
@@ -16,10 +17,12 @@ export class Actor {
   readonly body = new Container();
   /** Things drawn over every wizard. */
   readonly above = new Container();
+  private readonly streak = new Streak();
+  readonly trail = this.streak.container;
   colour: Colour = "red";
   private readonly aimMark = smooth();
-  /** Fills up under the player's feet until the lob is ready again. */
-  private readonly lobRing = smooth();
+  /** Under the player's feet: the outer ring is the lob, the inner white one the dodge. */
+  private readonly rings = smooth();
   private readonly shadow = smooth().ellipse(0, 0, 34, 13).fill({ color: 0x000000, alpha: 0.35 });
   private readonly charge = new Container();
   private readonly chargeLight = smooth();
@@ -36,9 +39,9 @@ export class Actor {
     this.view.container.scale.set(1.25 / 100);
     this.health = new HealthBar(isPlayer ? 0x6fd36a : 0xe8604a);
     this.health.container.y = -1.85;
-    this.aimMark.visible = this.lobRing.visible = isPlayer;
+    this.aimMark.visible = this.rings.visible = isPlayer;
     this.charge.addChild(this.chargeLight);
-    this.floor.addChild(this.lobRing, this.aimMark, this.shadow);
+    this.floor.addChild(this.rings, this.aimMark, this.shadow);
     this.body.addChild(this.view.container);
     this.above.addChild(this.charge, this.health.container);
     this.setColour(colour);
@@ -61,7 +64,10 @@ export class Actor {
     this.flash = 0.14;
   }
   destroy(): void {
-    for (const layer of [this.floor, this.body, this.above]) layer.destroy({ children: true });
+    for (const layer of [this.floor, this.body, this.above, this.trail]) layer.destroy({ children: true });
+  }
+  dodged(): void {
+    this.streak.start(this.wizard.position);
   }
   returned(): void {
     this.previous = { ...this.wizard.position };
@@ -82,7 +88,9 @@ export class Actor {
 
     const { startDistance } = balance.fireball;
     const { windUp, recovery } = balance[wizard.casting?.spell ?? "fireball"];
-    const direction = wizard.casting?.direction ?? wizard.aim;
+    const dodging = wizard.dodging !== null;
+    this.streak.draw(at, dodging, glow[this.colour], elapsed);
+    const direction = wizard.dodging?.direction ?? wizard.casting?.direction ?? wizard.aim;
     if (!out && Math.abs(direction.x) > 0.08) this.facing = direction.x > 0 ? 1 : -1;
     const age = wizard.casting ? (tick - wizard.casting.startedAt + blend) / TICK_RATE : 0;
     this.view.update({
@@ -90,7 +98,8 @@ export class Actor {
       speed: Math.hypot(wizard.velocity.x, wizard.velocity.y),
       facing: this.facing,
       cast: wizard.casting ? Math.min(age / (windUp + recovery), 1) : null,
-      tumbling,
+      tumbling: tumbling && !dodging,
+      dodging,
       outFor: out ? this.outFor : null,
     });
     // Tip over in the direction of the slide.
@@ -102,7 +111,11 @@ export class Actor {
     this.shadow.alpha = fade;
     this.health.container.visible = !out;
     this.health.update(wizard.health / balance.wizard.health, elapsed);
-    this.drawLobRing(1 - Math.max(wizard.readyAt.lob - tick - blend, 0) / (balance.lob.cooldown * TICK_RATE));
+    const charged = (readyAt: number, cooldown: number) =>
+      1 - Math.max(readyAt - tick - blend, 0) / (cooldown * TICK_RATE);
+    this.rings.clear();
+    this.drawRing(52, glow[this.colour], charged(wizard.readyAt.lob, balance.lob.cooldown));
+    this.drawRing(41, 0xffffff, charged(wizard.dodgeReadyAt, balance.dodge.cooldown));
     this.aimMark.rotation = Math.atan2(wizard.aim.y, wizard.aim.x);
 
     const charging = wizard.casting !== null && !wizard.casting.released;
@@ -113,12 +126,14 @@ export class Actor {
     }
   }
 
-  private drawLobRing(share: number): void {
+  /** Fills clockwise, then brightens when `share` reaches 1. */
+  private drawRing(radius: number, colour: number, share: number): void {
     const ready = share >= 1;
-    this.lobRing.clear();
-    if (!ready) this.lobRing.circle(0, 0, 52).stroke({ color: 0x0b1512, width: 6, alpha: 0.4 });
-    this.lobRing
-      .arc(0, 0, 52, -Math.PI / 2, -Math.PI / 2 + Math.min(share, 0.9999) * Math.PI * 2)
-      .stroke({ color: glow[this.colour], width: ready ? 6 : 4, alpha: ready ? 0.9 : 0.5 });
+    if (!ready) this.rings.circle(0, 0, radius).stroke({ color: 0x0b1512, width: 6, alpha: 0.4 });
+    const end = -Math.PI / 2 + Math.min(share, 0.9999) * Math.PI * 2;
+    this.rings
+      .moveTo(0, -radius)
+      .arc(0, 0, radius, -Math.PI / 2, end)
+      .stroke({ color: colour, width: ready ? 6 : 4, alpha: ready ? 0.9 : 0.5 });
   }
 }

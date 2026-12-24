@@ -10,6 +10,7 @@ Each step should be playable before the next begins.
 - [ ] **2. First opponent, built and waiting for Matt's playtest:** three bot levels, win, lose
   and go again.
 - [ ] **2.5 Flushing out, built and waiting for Matt's playtest:** the lob, with burning ground.
+- [ ] **2.7 Dodge, built and waiting for Matt's playtest:** a short dash on Space.
 - [ ] **3. Match:** best of 3, shrinking arena, several bots.
 - [ ] **4. Spells and hotkeys:** fast shots with long cooldowns, blink, knockback burst, reflect, speed boost, cooldown display. Then try combos.
 - [ ] **5. Smarter bots:** spells, combos and reading the player. Easy, Medium and Hard already exist.

@@ -3,7 +3,7 @@ import { balance, TICK_RATE } from "../src/sim/config";
 import { practiceTarget } from "../src/sim/practice";
 import { advance, createWorld, type Command, type GameEvent, type Pillar, type Vector, type World } from "../src/sim/world";
 
-const still: Command = { move: { x: 0, y: 0 }, aim: { x: 6, y: 0 }, cast: null };
+const still: Command = { move: { x: 0, y: 0 }, aim: { x: 6, y: 0 }, cast: null, dodge: false };
 const rock: Pillar = { x: 0, y: 0, radius: 0.6 };
 const { body } = balance.wizard;
 const gap = (from: Vector, pillar: Pillar) => Math.hypot(from.x - pillar.x, from.y - pillar.y);

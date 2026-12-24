@@ -17,7 +17,11 @@ export class Menu {
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = level[0]!.toUpperCase() + level.slice(1);
-      button.addEventListener("click", () => this.choose(level));
+      button.addEventListener("click", (event) => {
+        this.choose(level);
+        // After a mouse click, give the keyboard back to the game so Space dodges.
+        if (event.detail > 0) button.blur();
+      });
       row.append(button);
       this.choices.set(level, button);
     }

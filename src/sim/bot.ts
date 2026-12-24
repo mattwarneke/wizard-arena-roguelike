@@ -14,6 +14,8 @@ export interface Skill {
   lead: number;
   /** Chance of trying to dodge each shot. */
   dodge: number;
+  /** Chance of dashing out of the way when walking would be too slow. */
+  dash: number;
   /** Longest extra wait before each shot, in seconds. */
   hesitation: number;
   /** Distance it likes to fight from. Closer leaves less time to dodge. */
@@ -24,9 +26,9 @@ export interface Skill {
 
 /** First guesses, checked by bot-versus-bot rounds in the tests. */
 export const skills: Record<Level, Skill> = {
-  easy: { reaction: 0.6, aimError: 0.22, lead: 0, dodge: 0.25, hesitation: 1.4, distance: 7, lobWait: 9 },
-  medium: { reaction: 0.4, aimError: 0.12, lead: 0.45, dodge: 0.6, hesitation: 0.6, distance: 6, lobWait: 6 },
-  hard: { reaction: 0.25, aimError: 0.05, lead: 0.8, dodge: 0.85, hesitation: 0.2, distance: 5, lobWait: 3 },
+  easy: { reaction: 0.6, aimError: 0.22, lead: 0, dodge: 0.25, dash: 0.1, hesitation: 1.4, distance: 7, lobWait: 9 },
+  medium: { reaction: 0.4, aimError: 0.12, lead: 0.45, dodge: 0.6, dash: 0.4, hesitation: 0.6, distance: 6, lobWait: 6 },
+  hard: { reaction: 0.25, aimError: 0.05, lead: 0.8, dodge: 0.85, dash: 0.7, hesitation: 0.2, distance: 5, lobWait: 3 },
 };
 
 interface Sighting {
@@ -55,6 +57,9 @@ export class Bot {
   private readonly memory: Sighting[] = [];
   /** Which way it chose to dodge each shot, or null if it did not try. */
   private readonly dodges = new Map<number, 1 | -1 | null>();
+  /** Whether it will dash from each shot it cannot outwalk. */
+  private readonly dashes = new Map<number, boolean>();
+  private mustDash = false;
   private strafe: 1 | -1 = 1;
   private strafeUntil = 0;
   private chasing = true;
@@ -77,16 +82,18 @@ export class Bot {
     const self = world.wizards.find((wizard) => wizard.id === this.id)!;
     const seen = this.look(world);
     const rival = this.nearest(self, seen);
-    if (self.returnsAt !== null || !rival) return { move: still, aim: along(self.position, self.aim, 1), cast: null };
+    if (self.returnsAt !== null || !rival) return { move: still, aim: along(self.position, self.aim, 1), cast: null, dodge: false };
 
     const away = minus(rival.position, self.position);
     const open = isClear(self.position, rival.position, world.pillars, balance.fireball.core);
     const escape = this.escape(self, seen.shots) ?? this.leaveMark(self, seen.lobs);
     const cast = escape || self.casting ? null : this.chooseSpell(world, self, size(away), open);
+    const move = this.stayIn(self, escape ?? this.leaveFire(self, seen.fires) ?? (open ? this.circle(world, away) : this.hunt(self, rival.position, away, world)));
     return {
-      move: this.stayIn(self, escape ?? this.leaveFire(self, seen.fires) ?? (open ? this.circle(world, away) : this.hunt(self, rival.position, away, world))),
+      move,
       aim: this.aimAt(self, rival, cast ?? "fireball"),
       cast,
+      dodge: world.tick >= self.dodgeReadyAt && (this.mustDash || this.shouldSave(self)),
     };
   }
 
@@ -148,6 +155,7 @@ export class Bot {
     const danger = ball + balance.wizard.size + 0.35;
     let way: Vector | null = null;
     let soonest = 1.3;
+    this.mustDash = false;
     for (const shot of shots) {
       const now = along(shot.position, shot.direction, speed * this.skill.reaction);
       const offset = minus(self.position, now);
@@ -166,6 +174,10 @@ export class Bot {
       if (side === null) continue;
       soonest = time;
       way = { x: sideways.x * side, y: sideways.y * side };
+      const walk = (danger - aside * side) / balance.wizard.speed;
+      if (!this.dashes.has(shot.id)) this.dashes.set(shot.id, this.random() < this.skill.dash);
+      // Leave it late: dashing early only wastes the moment nothing can hit you.
+      this.mustDash = time < walk && time < 0.35 && this.dashes.get(shot.id)!;
     }
     return way;
   }
@@ -190,6 +202,14 @@ export class Bot {
       if (size(outward) < fire.radius + 0.1) return size(outward) > 0.1 ? outward : { x: 1, y: 0 };
     }
     return null;
+  }
+
+  /** Dashes back toward safety when a slide is carrying it into the fire. */
+  private shouldSave(self: Wizard): boolean {
+    const out = size(self.position);
+    const drifting = dot(self.push, self.position) / Math.max(out, 0.01);
+    const landing = out + drifting / balance.knockback.friction;
+    return drifting > 2 && landing > balance.arena.safeRadius && this.random() < this.skill.dash * 0.1;
   }
 
   /** Strafes around the rival while drifting to its favourite distance. */

@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { balance, TICK_RATE } from "../src/sim/config";
 import { advance, createWorld, type Command, type GameEvent, type World } from "../src/sim/world";
 
-const still: Command = { move: { x: 0, y: 0 }, aim: { x: 5, y: 0 }, cast: null };
+const still: Command = { move: { x: 0, y: 0 }, aim: { x: 5, y: 0 }, cast: null, dodge: false };
 
 function run(world: World, seconds: number, command: Partial<Command>): GameEvent[] {
   const events: GameEvent[] = [];

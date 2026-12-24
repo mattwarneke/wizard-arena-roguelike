@@ -77,13 +77,18 @@ declares one targeting type:
 | Mouse | Aim |
 | Left click | Basic shot |
 | Right click | Lob |
-| Space | Blink |
+| Space | Dodge |
 | Q / E / R / F | Spells won later, such as reflect and speed boost |
 
 An optional "hold to preview, release to cast" setting can come later. Keys are
 rebindable eventually, so code uses actions, never raw keys.
 
 ## Dodging
+- **DECIDED** Space is a short dodge with a cooldown, so wasting one can be punished.
+- Built: a 2.6 metre dash the way you walk (toward the cursor if standing still), ready again
+  after 2.5 seconds. Shots pass through you during it. It softens a slide, drops a spell still
+  in the wind-up and gives that spell back. Pillars stop it, and fire still burns.
+- **PROPOSED** Blink becomes a spell you can win: further, and over pillars.
 - **DECIDED** Damaging magic has travel time and is mostly dodgeable. Big spells need
   setting up. Blink is the main dodge; walking works against ordinary shots at range.
 
@@ -126,7 +131,7 @@ the floor, or area attacks.
 - Now possible: fireball and lob are the first pair.
 
 ## Spells (PROPOSED)
-Everyone starts with Fireball and Blink, and adds spells between rounds. Mages share one
+Everyone starts with Fireball, the lob and a dodge, and adds spells between rounds. Mages share one
 spell pool; the starting mage only changes their first extra spell.
 
 | Spell | What it does | The clever use | Art |

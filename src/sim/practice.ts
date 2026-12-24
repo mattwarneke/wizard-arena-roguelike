@@ -14,5 +14,6 @@ export function practiceTarget(world: World, id: number): Command {
       : { x: (next.x - self.position.x) * 2, y: (next.y - self.position.y) * 2 },
     aim: { ...(rival ?? self).position },
     cast: null,
+    dodge: false,
   };
 }

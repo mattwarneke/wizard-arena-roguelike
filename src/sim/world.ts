@@ -16,6 +16,8 @@ export interface Command {
   /** The point being aimed at, in arena metres. */
   aim: Vector;
   cast: Spell | null;
+  /** Dash the way they are walking, or toward the aim when standing still. */
+  dodge: boolean;
 }
 export interface Wizard {
   id: number;
@@ -34,6 +36,10 @@ export interface Wizard {
   aim: Vector;
   /** Set from the button press until recovery ends. */
   casting: { spell: Spell; startedAt: number; direction: Vector; target: Vector; released: boolean } | null;
+  /** Set during a dodge. */
+  dodging: { direction: Vector; endsAt: number } | null;
+  /** The tick it can next dodge on. */
+  dodgeReadyAt: number;
   /** The tick each spell can next be cast on. */
   readyAt: Record<Spell, number>;
 }
@@ -66,6 +72,7 @@ export type GameEvent =
   | { type: "fireballReleased"; fireball: number }
   | { type: "fireballFaded"; fireball: number; owner: number; position: Vector }
   | { type: "fireballBlocked"; fireball: number; owner: number; position: Vector }
+  | { type: "wizardDodged"; wizard: number; position: Vector }
   | { type: "wizardSlammed"; wizard: number; position: Vector; speed: number }
   | { type: "lobReleased"; lob: number }
   | { type: "lobLanded"; lob: number; owner: number; position: Vector }
@@ -112,6 +119,8 @@ export function createWorld(
       returnsAt: null,
       aim: { x: 1, y: 0 },
       casting: null,
+      dodging: null,
+      dodgeReadyAt: 0,
       readyAt: { fireball: 0, lob: 0 },
     })),
     fireballs: [],
@@ -132,6 +141,7 @@ export function advance(world: World, commands: ReadonlyMap<number, Command>): G
     }
     const command = commands.get(wizard.id);
     if (command) aim(wizard, command.aim);
+    dodge(world, wizard, command, events);
     move(wizard, command?.move ?? { x: 0, y: 0 });
     for (const pillar of world.pillars) bump(wizard, pillar, events);
     cast(world, wizard, command, events);
@@ -176,6 +186,25 @@ function aim(wizard: Wizard, target: Vector): void {
   if (distance > 0.01) wizard.aim = { x: offset.x / distance, y: offset.y / distance };
 }
 
+function dodge(world: World, wizard: Wizard, command: Command | undefined, events: GameEvent[]): void {
+  if (wizard.dodging && world.tick >= wizard.dodging.endsAt) {
+    const { direction } = wizard.dodging;
+    wizard.dodging = null;
+    wizard.velocity = { x: direction.x * balance.wizard.speed, y: direction.y * balance.wizard.speed };
+  }
+  if (!command?.dodge || wizard.dodging || world.tick < wizard.dodgeReadyAt) return;
+  const { move } = command;
+  const size = Math.hypot(move.x, move.y);
+  const direction = size > 0.01 ? { x: move.x / size, y: move.y / size } : { ...wizard.aim };
+  const { seconds, cooldown } = balance.dodge;
+  wizard.dodging = { direction, endsAt: world.tick + ticks(seconds) };
+  wizard.dodgeReadyAt = world.tick + ticks(cooldown);
+  // Dodging drops a spell that has not left the hand yet, and hands it back unused.
+  if (wizard.casting && !wizard.casting.released) wizard.readyAt[wizard.casting.spell] = world.tick;
+  wizard.casting = null;
+  events.push({ type: "wizardDodged", wizard: wizard.id, position: { ...wizard.position } });
+}
+
 function move(wizard: Wizard, wanted: Vector): void {
   const { speed, acceleration, castingSpeed } = balance.wizard;
   const size = Math.max(Math.hypot(wanted.x, wanted.y), 1);
@@ -190,8 +219,14 @@ function move(wizard: Wizard, wanted: Vector): void {
   };
   const needed = Math.hypot(change.x, change.y);
   const share = needed === 0 ? 0 : Math.min((acceleration * step) / needed, 1);
-  wizard.velocity.x += change.x * share;
-  wizard.velocity.y += change.y * share;
+  if (wizard.dodging) {
+    // A slide keeps going underneath, so dodging against one softens it.
+    const pace = balance.dodge.distance / balance.dodge.seconds;
+    wizard.velocity = { x: wizard.dodging.direction.x * pace, y: wizard.dodging.direction.y * pace };
+  } else {
+    wizard.velocity.x += change.x * share;
+    wizard.velocity.y += change.y * share;
+  }
   wizard.position.x += (wizard.velocity.x + wizard.push.x) * step;
   wizard.position.y += (wizard.velocity.y + wizard.push.y) * step;
   const kept = sliding < 0.15 ? 0 : Math.exp(-friction * step);
@@ -232,7 +267,7 @@ function distanceBetween(a: Vector, b: Vector): number {
 
 function cast(world: World, wizard: Wizard, command: Command | undefined, events: GameEvent[]): void {
   const wanted = command?.cast;
-  if (command && wanted && !wizard.casting && world.tick >= wizard.readyAt[wanted]) {
+  if (command && wanted && !wizard.casting && !wizard.dodging && world.tick >= wizard.readyAt[wanted]) {
     // Everything is fixed at the press, so a cast goes where the player clicked.
     wizard.casting = {
       spell: wanted,
@@ -297,7 +332,7 @@ function land(world: World, lob: Lob, events: GameEvent[]): void {
   const { radius, damage, force, fire } = balance.lob;
   world.fires.push({ id: world.nextId++, owner: lob.owner, position: { ...lob.target }, radius, endsAt: world.tick + ticks(fire.seconds) });
   for (const wizard of world.wizards) {
-    if (wizard.id === lob.owner || wizard.returnsAt !== null) continue;
+    if (wizard.id === lob.owner || wizard.returnsAt !== null || wizard.dodging) continue;
     const distance = distanceBetween(wizard.position, lob.target);
     if (distance > radius) continue;
     // Dead centre has no outward, so carry on the way the lob was going.
@@ -321,7 +356,7 @@ function findStruck(world: World, fireball: Fireball): Wizard | undefined {
   let nearest: Wizard | undefined;
   let reach = balance.wizard.size + balance.fireball.size;
   for (const wizard of world.wizards) {
-    if (wizard.id === fireball.owner || wizard.returnsAt !== null) continue;
+    if (wizard.id === fireball.owner || wizard.returnsAt !== null || wizard.dodging) continue;
     const { x, y } = wizard.position;
     // The closest part of the body, which stands up the screen from the feet.
     const height = Math.max(y - balance.wizard.tall, Math.min(y, fireball.position.y));
@@ -370,6 +405,7 @@ function burn(world: World, wizard: Wizard, events: GameEvent[]): void {
   wizard.health = Math.max(wizard.health - rate * step, 0);
   if (wizard.health > 0) return;
   wizard.casting = null;
+  wizard.dodging = null;
   wizard.burning = false;
   wizard.returnsAt = world.mode === "duel" ? Infinity : world.tick + ticks(balance.wizard.returnAfter);
   events.push({ type: "wizardOut", wizard: wizard.id });

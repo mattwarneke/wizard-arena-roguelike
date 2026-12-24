@@ -23,6 +23,8 @@ export const balance = {
    * hits match the drawn body. `body` is the slimmer part that bumps into pillars.
    */
   wizard: { health: 100, size: 0.4, tall: 0.6, body: 0.35, speed: 4.2, acceleration: 38, castingSpeed: 0.45, returnAfter: 1.8 },
+  /** A quick dash. Nothing hits you during it, but a wasted one leaves you open until it is back. */
+  dodge: { distance: 2.6, seconds: 0.16, cooldown: 2.5 },
   fireball: {
     windUp: 0.2,
     recovery: 0.2,

@@ -4,7 +4,7 @@ import { balance, TICK_RATE } from "../src/sim/config";
 import { createRandom } from "../src/sim/random";
 import { advance, createWorld, type Command, type GameEvent, type Vector, type World } from "../src/sim/world";
 
-const still: Command = { move: { x: 0, y: 0 }, aim: { x: 0, y: 0 }, cast: null };
+const still: Command = { move: { x: 0, y: 0 }, aim: { x: 0, y: 0 }, cast: null, dodge: false };
 const { lob, wizard } = balance;
 const airTime = lob.windUp + lob.flight;
 

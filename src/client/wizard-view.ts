@@ -11,6 +11,7 @@ export interface WizardLook {
   cast: number | null;
   /** Sliding from a hit. */
   tumbling: boolean;
+  dodging: boolean;
   /** Seconds since being beaten, or null while still in. */
   outFor: number | null;
 }
@@ -27,6 +28,8 @@ const headScale = 0.68;
 /** The push clip gathers both hands, then thrusts them out. These moments suit a cast. */
 const castClip = "push";
 const castMoments = { gather: 0.45, thrust: 0.83, settle: 0.97 };
+/** How far through the leap clip the wizard is stretched out in a lunge. */
+const lunge = 0.7;
 /** While running, only these parts cast, so the legs keep going. */
 const upperBody = /hand|item|Head/;
 
@@ -54,6 +57,7 @@ export class PaintedWizard implements WizardView {
       const { duration } = this.clip("die");
       return this.showClip("die", Math.min(look.outFor, duration * 0.999));
     }
+    if (look.dodging) return this.showClip("leap", this.clip("leap").duration * lunge);
     const moving = look.tumbling || look.speed > 0.4;
     const base = this.clip(look.tumbling ? "fall" : moving ? "run" : "idle");
     const baseTime = clipTime(base, look.seconds);

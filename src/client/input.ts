@@ -8,6 +8,8 @@ const buttons: readonly [number, Spell][] = [
 
 /** A click made while busy still counts if it can be cast within this many ticks. */
 const memory = 24;
+/** Shorter for dodges: one that comes late is worse than none. */
+const dodgeMemory = 9;
 
 /** Turns keys and mouse into the same commands a bot will send. */
 export class Input {
@@ -16,11 +18,14 @@ export class Input {
   /** Quick clicks waiting to be cast: where they were made, and ticks before they are forgotten. */
   private readonly pressed = new Map<number, { at: Vector; left: number }>();
   private readonly holding = new Set<number>();
+  /** Ticks left in which a tapped dodge still counts. */
+  private dodge = 0;
 
   constructor(target: HTMLElement, private readonly onKey: (code: string) => void) {
     window.addEventListener("keydown", (event) => {
       if (event.repeat) return;
       this.held.add(event.code);
+      if (event.code === "Space" && !(event.target instanceof HTMLButtonElement)) this.dodge = dodgeMemory;
       this.onKey(event.code);
     });
     window.addEventListener("keyup", (event) => this.held.delete(event.code));
@@ -51,7 +56,7 @@ export class Input {
   }
 
   /** Reads this tick's command. A quick click is remembered until it is read. */
-  read(toArena: (screen: Vector, spell: Spell | null) => Vector, isReady: (spell: Spell) => boolean): Command {
+  read(toArena: (screen: Vector, spell: Spell | null) => Vector, isReady: (spell: Spell) => boolean, canDodge: boolean): Command {
     const axis = (less: string[], more: string[]) =>
       Number(more.some((key) => this.held.has(key))) - Number(less.some((key) => this.held.has(key)));
     const wanted = buttons.filter(([button]) => this.pressed.has(button) || this.holding.has(button));
@@ -65,7 +70,9 @@ export class Input {
       },
       aim: toArena(at, cast),
       cast,
+      dodge: this.dodge > 0 && canDodge,
     };
+    this.dodge = command.dodge ? 0 : Math.max(this.dodge - 1, 0);
     this.pressed.delete(button);
     for (const [each, click] of this.pressed) if (--click.left <= 0) this.pressed.delete(each);
     return command;

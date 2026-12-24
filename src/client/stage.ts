@@ -99,6 +99,7 @@ export class Stage {
       this.actors.set(wizard.id, actor);
       this.floor.addChild(actor.floor);
       this.standing.addChild(actor.body);
+      this.magic.addChild(actor.trail);
       this.above.addChild(actor.above);
     }
     this.chooseColour(this.colour);
@@ -143,7 +144,8 @@ export class Stage {
     const player = this.world.wizards.find((wizard) => wizard.id === playerId)!;
     return this.input.read(
       (screen, spell) => this.toArena(screen, spell),
-      (spell) => player.casting === null && this.world.tick + 1 >= player.readyAt[spell],
+      (spell) => player.casting === null && player.dodging === null && this.world.tick + 1 >= player.readyAt[spell],
+      this.world.tick + 1 >= player.dodgeReadyAt,
     );
   }
 
@@ -180,6 +182,9 @@ export class Stage {
         this.dust.kick(event.position, 0.8);
         this.shake = Math.max(this.shake, 0.1);
         return;
+      case "wizardDodged":
+        this.dust.kick({ x: event.position.x, y: event.position.y + 0.4 }, 0);
+        return this.actors.get(event.wizard)!.dodged();
       case "wizardSlammed": {
         const strength = Math.min(event.speed / balance.knockback.most, 1);
         this.dust.kick(event.position, strength);
