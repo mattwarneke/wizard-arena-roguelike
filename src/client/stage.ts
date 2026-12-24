@@ -127,20 +127,26 @@ export class Stage {
   private fireball(ball: Fireball): Container {
     const { colour } = this.actors.get(ball.owner)!;
     const view = new Container();
+    const { size } = balance.fireball;
     const light = smooth();
-    for (let ring = 6; ring > 0; ring--) light.circle(0, 0, ring * 9).fill({ color: glow[colour], alpha: 0.07 });
+    const lightStep = size * 36;
+    for (let ring = 6; ring > 0; ring--) light.circle(0, 0, ring * lightStep).fill({ color: glow[colour], alpha: 0.07 });
     view.addChild(light);
     if (this.art) {
       const flame = new AnimatedSprite(this.art.fireball[colour]);
       // The painted flame flies to the left, with its centre near the front.
       flame.anchor.set(0.25, 0.5);
-      flame.scale.set(0.9 / 202);
+      flame.scale.set((size * 3.6) / 202);
       flame.animationSpeed = 0.25;
       flame.play();
       view.addChild(flame);
     } else {
       view.addChild(
-        smooth().poly([0, -14, 60, 0, 0, 14]).fill({ color: glow[colour], alpha: 0.6 }).circle(0, 0, 16).fill(glow[colour]),
+        smooth()
+          .poly([0, -size * 56, size * 240, 0, 0, size * 56])
+          .fill({ color: glow[colour], alpha: 0.6 })
+          .circle(0, 0, size * 64)
+          .fill(glow[colour]),
       );
     }
     view.rotation = Math.atan2(ball.direction.y, ball.direction.x) + Math.PI;
@@ -151,7 +157,7 @@ export class Stage {
     if (!this.art) return;
     const burst = new AnimatedSprite(this.art.burst[colour]);
     burst.anchor.set(0.5);
-    burst.scale.set((1.1 * size) / 587);
+    burst.scale.set((1.6 * size) / 587);
     burst.position.set(at.x, at.y - handHeight);
     burst.animationSpeed = 0.5;
     burst.loop = false;

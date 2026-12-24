@@ -10,15 +10,15 @@ export const balance = {
     windUp: 0.2,
     recovery: 0.2,
     cooldown: 0.55,
-    speed: 8.5,
+    speed: 7,
     range: 8,
-    startDistance: 0.55,
-    size: 0.25,
-    damage: 10,
+    startDistance: 0.8,
+    size: 0.5,
+    damage: 16,
   },
   /**
    * A hit launches at `least` metres a second on a fresh wizard, rising to `most` as health
    * runs out. With no steering, the slide covers about launch speed / friction metres.
    */
-  knockback: { least: 6.5, most: 16, friction: 2.6, steering: 0.4 },
+  knockback: { least: 9.5, most: 21, friction: 2.6, steering: 0.4 },
 };

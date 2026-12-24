@@ -62,7 +62,7 @@ test("a worn-down wizard flies further than a fresh one", () => {
 test("at the centre, a fresh wizard stays safe and a nearly beaten one does not", () => {
   const fresh = duel({ x: -3, y: 0 }, { x: 0, y: 0 });
   hitOnce(fresh);
-  expect(fromCentre(fresh.wizards[1]!)).toBeLessThan(safeRadius * 0.6);
+  expect(fromCentre(fresh.wizards[1]!)).toBeLessThan(safeRadius * 0.85);
 
   const worn = duel({ x: -3, y: 0 }, { x: 0, y: 0 });
   worn.wizards[1]!.health = balance.fireball.damage + 10;
@@ -149,4 +149,18 @@ test("the practice target walks back to its spot after a hit and never attacks",
   expect(world.wizards[1]!.health).toBeLessThan(maxHealth);
   expect(world.wizards[1]!.position.x).toBeCloseTo(1, 1);
   expect(events.some((event) => event.type === "castStarted" && event.wizard === 2)).toBe(false);
+});
+
+test("the practice target takes the full slide before walking back", () => {
+  const furthest = (practising: boolean) => {
+    const world = duel({ x: -3, y: 0 }, { x: 0, y: 0 });
+    let most = 0;
+    for (let i = 0; i < 3 * TICK_RATE; i++) {
+      const second = practising ? practiceTarget(world, 2) : still;
+      advance(world, new Map([[1, { ...still, cast: i === 0 }], [2, second]]));
+      most = Math.max(most, world.wizards[1]!.position.x);
+    }
+    return most;
+  };
+  expect(furthest(true)).toBeGreaterThan(furthest(false) * 0.95);
 });

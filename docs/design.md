@@ -28,6 +28,13 @@ What that means for spells (**PROPOSED**):
 - **DECIDED** Painted wizards with glowing magic; see `docs/art.md`.
 - **OPEN** Final title and setting.
 
+## Arena
+- **DECIDED** The plain circle is temporary. Real arenas have pillars and other blockers, so
+  players can juke, break line of sight and set up plays.
+- **PROPOSED** Start with a few solid pillars: they stop walking and fireballs, and someone
+  knocked into one stops there. Later: pillars that break, bounce shots or move.
+- **OPEN** What replaces the circle's shape and its ring of fire.
+
 ## Match flow (PROPOSED)
 1. Everyone spawns spaced around a safe arena.
 2. Fight. The safe area shrinks in warned steps so rounds cannot stall.
@@ -83,6 +90,21 @@ Rules for every damaging spell (**PROPOSED**):
   blink, reflect or good prediction.
 - Harder-hitting means slower, more obvious or more setup.
 - Tests check the first two rules against each spell's speed and size.
+
+## Footwork
+- **DECIDED** Positioning should feel like a platform fighter's footwork: small, quick
+  shuffles to reach the right spot, then a hit that sends someone flying.
+- **DECIDED** A speed boost is one of the powers you can win.
+- **PROPOSED** Make it a short burst that is quick to start and stop. It must not replace
+  blink: speed wins position, blink escapes.
+
+## Combos (Matt likes the idea; details PROPOSED)
+- Hits on the same rival within about 1.5 seconds build a chain, and each one hits a bit harder.
+- Boost knockback more than damage, with a cap at the third hit.
+- Repeating one spell adds nothing; the chain grows only with a **different** spell. That
+  rewards inventive plays over holding the button.
+- The victim can always steer, blink or reflect, so no chain is guaranteed.
+- Needs a second spell first.
 
 ## Spells (PROPOSED)
 Everyone starts with Fireball and Blink, and adds spells between rounds. Mages share one

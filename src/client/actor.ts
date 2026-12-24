@@ -102,7 +102,7 @@ export class Actor {
     this.charge.visible = charging;
     if (charging) {
       this.charge.position.set(direction.x * startDistance, direction.y * startDistance - handHeight);
-      this.charge.scale.set(0.3 + (0.9 * age) / windUp);
+      this.charge.scale.set((0.3 + (0.9 * age) / windUp) * balance.fireball.size * 4);
     }
   }
 }
