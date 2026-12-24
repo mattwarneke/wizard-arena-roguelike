@@ -1,0 +1,15 @@
+node_modules/
+dist/
+coverage/
+*.local
+.env
+.env.*
+.vs/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Purchased art lives in the private art repo, never here
+/art/
+/game-art/
+/public/art/

@@ -1,0 +1,27 @@
+{
+  "name": "wizard-arena-roguelike",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "prepare": "git config core.hooksPath .githooks",
+    "dev": "vite",
+    "typecheck": "tsc -p src/sim && tsc -p .",
+    "test": "vitest run",
+    "build": "vite build",
+    "check": "npm run check:art && npm run typecheck && npm test && npm run build",
+    "check:art": "node tools/check-art.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "pixi.js": "^8.24.0"
+  }
+}
