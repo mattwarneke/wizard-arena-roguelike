@@ -15,6 +15,8 @@ bots ────────┘
   never changes it directly. Draws between ticks for smoothness.
   `stage.ts` runs the loop, `actor.ts` draws one wizard, `ground.ts` draws the arena.
 - `src/sim/steer.ts`: finds a way round pillars. Bots will use it too.
+- `src/sim/bot.ts`: the rivals. `tests/arena-match.ts` plays them against each other to
+  check balance.
 - `src/sim/practice.ts`: the practice target. It sends commands like any player or bot.
 - `tests/`: run the sim without a browser, including bot-versus-bot matches for balance.
 

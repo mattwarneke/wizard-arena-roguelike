@@ -58,6 +58,9 @@ export class Actor {
   struck(): void {
     this.flash = 0.14;
   }
+  destroy(): void {
+    for (const layer of [this.floor, this.body, this.above]) layer.destroy({ children: true });
+  }
   returned(): void {
     this.previous = { ...this.wizard.position };
     this.outFor = 0;
@@ -102,7 +105,7 @@ export class Actor {
     this.charge.visible = charging;
     if (charging) {
       this.charge.position.set(direction.x * startDistance, direction.y * startDistance - handHeight);
-      this.charge.scale.set((0.3 + (0.9 * age) / windUp) * balance.fireball.size * 4);
+      this.charge.scale.set((0.3 + (0.9 * age) / windUp) * balance.fireball.size * 5);
     }
   }
 }

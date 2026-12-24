@@ -8,7 +8,7 @@ An original game with its own spells, characters, arenas, art and audio, in the
 knockback-arena genre popularised by custom maps. The repo name is a
 working title.
 
-**Status:** early. Knock a practice target into the fire with one spell.
+**Status:** early. Duel an easy, medium or hard bot with one spell.
 
 ## Run it
 

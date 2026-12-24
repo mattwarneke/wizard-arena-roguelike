@@ -8,10 +8,27 @@
       html, body { margin: 0; height: 100%; overflow: hidden; background: #14201c; }
       canvas { display: block; cursor: crosshair; }
       #help { position: fixed; left: 16px; bottom: 14px; margin: 0; color: #dfe9e2; font: 14px/1.5 system-ui, sans-serif; pointer-events: none; }
+      #menu { position: fixed; left: 16px; top: 16px; padding: 14px 16px; border-radius: 12px; background: #0e1714e6; border: 1px solid #3a4c44; color: #f3efe2; font: 15px/1.4 system-ui, sans-serif; text-align: center; }
+      #menu[hidden] { display: none; }
+      #menu.central { left: 50%; top: 42%; transform: translate(-50%, -50%); padding: 22px 28px; }
+      #menu h1 { margin: 0 0 10px; font-size: 17px; }
+      #menu.central h1 { font-size: 34px; }
+      #levels { display: flex; gap: 6px; margin-bottom: 10px; }
+      #menu button { padding: 6px 12px; border: 1px solid #53675d; border-radius: 8px; background: #1d2b25; color: inherit; font: inherit; cursor: pointer; }
+      #menu button:hover { background: #2a3d34; }
+      #menu button:focus-visible { outline: 2px solid #ffc060; outline-offset: 2px; }
+      #levels button[aria-pressed="true"] { background: #f3efe2; color: #14201c; }
+      #menu #go { width: 100%; padding: 9px; border-color: #ff9a3a; background: #d9561c; font-weight: 700; font-size: 18px; }
+      #menu #go:hover { background: #ee6a2c; }
     </style>
   </head>
   <body>
-    <p id="help">WASD to move, mouse to aim, left click to cast. Knock the target into the fire or a pillar. Keys 1 to 4 change colour.</p>
+    <section id="menu" hidden>
+      <h1></h1>
+      <div id="levels" role="group" aria-label="Rival"></div>
+      <button id="go" type="button"></button>
+    </section>
+    <p id="help">WASD to move, mouse to aim, left click to cast. Knock your rival into the fire. Enter to go, Esc to practise, 1 to 4 for colour.</p>
     <script type="module" src="/src/client/main.ts"></script>
   </body>
 </html>

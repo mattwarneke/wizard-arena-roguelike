@@ -94,6 +94,16 @@ Rules for every damaging spell (**PROPOSED**):
 - Harder-hitting means slower, more obvious or more setup.
 - Tests check the first two rules against each spell's speed and size.
 
+## Flushing people out (Matt's question; answers PROPOSED)
+Pillars reward hiding, so something must reward coming out. Early bots proved it: two of them
+chased each other round one pillar forever. Matt's ideas: the arena shifts, things appear on
+the floor, or area attacks.
+1. **A lobbed spell first (recommended).** It flies over pillars, marks the ground, then lands.
+   See Falling Ember. It gives players the answer, instead of the arena doing it for them.
+2. **Pillars that crumble** after a few hits, so no hiding place lasts.
+3. **A shifting arena:** pillars sink and rise elsewhere, always with a warning.
+4. **Hazards on the floor** that make standing still a bad idea.
+
 ## Footwork
 - **DECIDED** Positioning should feel like a platform fighter's footwork: small, quick
   shuffles to reach the right spot, then a hit that sends someone flying.
@@ -142,11 +152,14 @@ attack, defence, range and comebacks.
 - **OPEN** Best of 3 gives only two picks. First to 3 wins gives up to four and shows off
   builds better, but needs rounds under about 50 seconds to fit in 5 minutes.
 
-## Bots (PROPOSED)
+## Bots
+Built: Easy, Medium and Hard duels from the GO button. Numbers are in `src/sim/bot.ts`.
+Every level sees rivals late by its reaction time and uses the same controls as a player.
+
 | Level | Reaction | Aim | Behaviour |
 |---|---|---|---|
 | Easy | Slow | Shoots at current position | Avoids the edge, wastes spells |
-| Normal | Medium | Leads targets a little | Dodges sometimes, uses blink to recover |
+| Medium | Medium | Leads targets a little | Dodges sometimes, uses blink to recover |
 | Hard | Quick, still human | Leads targets well | Pushes toward edges, uses combos |
 
 ## Feel
