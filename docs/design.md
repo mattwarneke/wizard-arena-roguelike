@@ -105,7 +105,12 @@ rebindable eventually, so code uses actions, never raw keys.
 
 Rules for every damaging spell (**PROPOSED**):
 - It either travels visibly or shows a warning on the ground first. No instant hits.
-- Fireball today: about 0.6 seconds to react from 9 metres, 0.3 from 7, almost none from 5. Up close you need
+- **DECIDED** Fewer, harder-hitting fireballs: one every 2 seconds instead of 1.1, so each one
+  matters and baiting out a dodge pays off. Matt still has to judge the feel.
+- **DECIDED** New spells should add tactics, not just test mechanics.
+- **PROPOSED** Next three: Reflect, then Return Rune, then Frost Patch, on cooldowns of
+  roughly 8 to 15 seconds.
+- Fireball today: about 0.5 seconds to react from 9 metres, 0.3 from 7, almost none from 5. Up close you need
   blink, reflect or good prediction.
 - Harder-hitting means slower, more obvious or more setup.
 - Tests check the first two rules against each spell's speed and size.

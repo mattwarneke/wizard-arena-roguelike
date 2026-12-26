@@ -10,6 +10,10 @@ from search summaries; the Steam and Liquipedia pages blocked direct reading.
 - *Warlock Brawl* for Dota 2 softened knockback growth for very high-damage hits. We take
   the principle (growth needs a limit), not the formula.
   ([changelog](https://steamcommunity.com/sharedfiles/filedetails/changelog/296662770))
+- *Warlock Brawl*'s fireball flies 4.8 times walking speed, but only once every 4.8 seconds.
+  Its first-level lightning, teleport and shield wait 14 to 16.5 seconds. The lesson we take:
+  rare shots make timing and baiting matter. We keep our own numbers.
+  ([code](https://github.com/warlockbrawl/warlock), read December 2026)
 - *Spellsworn* used a changing, shrinking battlefield, with spell purchases and upgrades
   each round. ([wiki](https://spellsworn.fandom.com/wiki/Spellsworn))
 - *Battlerite* defaults to WASD movement with mouse-aimed abilities.

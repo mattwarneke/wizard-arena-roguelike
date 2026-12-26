@@ -28,15 +28,15 @@ export const balance = {
   fireball: {
     windUp: 0.2,
     recovery: 0.2,
-    cooldown: 1.1,
+    cooldown: 2,
     /** Slow enough to see and sidestep from most of the arena away. A test holds us to that. */
-    speed: 7.5,
+    speed: 8,
     range: 11,
     startDistance: 1,
     size: 0.6,
     /** Smaller than `size`, so shots do not snag on pillars they seem to miss. */
     core: 0.45,
-    damage: 16,
+    damage: 22,
   },
   /** Flies over pillars and bursts where it lands, throwing everyone nearby outward. */
   lob: {
